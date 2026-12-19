@@ -63,6 +63,8 @@ export interface Pedido {
     cantidad: number;
     precio: number;
     imagen_url?: string | null;
+    notas?: string | null;
+    observaciones?: string | null;
   }>;
   subtotal: number;
   costo_envio: number;

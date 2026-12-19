@@ -137,7 +137,7 @@ export default function DeliveryPanel() {
 
   const handleDelivery = async (order: Pedido) => {
     const original = orders.find((o) => o.id === order.id);
-    const optimistic = { ...(order as Pedido), estado: 'completado', updated_at: new Date().toISOString() };
+    const optimistic: Pedido = { ...order, estado: 'completado', updated_at: new Date().toISOString() };
     setOrders((prev) => prev.map((o) => (o.id === order.id ? optimistic : o)));
     try {
       await pedidosService.updatePedido(order.id, { estado: 'completado' });
@@ -197,7 +197,7 @@ export default function DeliveryPanel() {
       return;
     }
     const original = orders.find((o) => o.id === order.id);
-    const optimistic = { ...(order as Pedido), repartidor_id: selectedDriverId, estado: 'en_camino', updated_at: new Date().toISOString() };
+    const optimistic: Pedido = { ...order, repartidor_id: selectedDriverId, estado: 'en_camino', updated_at: new Date().toISOString() };
     setOrders((prev) => prev.map((o) => (o.id === order.id ? optimistic : o)));
     try {
       await pedidosService.updatePedido(order.id, { repartidor_id: selectedDriverId, estado: 'en_camino' });
@@ -312,7 +312,7 @@ export default function DeliveryPanel() {
             <button onClick={() => setTab('mine')} className={`flex-1 rounded-2xl px-3 py-2 text-sm font-semibold ${tab === 'mine' ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-300'}`}>
               Mis Pedidos
             </button>
-            <button onClick={() => setTab('kitchen')} className={`flex-1 rounded-2xl px-3 py-2 text-sm font-semibold ${tab === 'kitchen' ? 'bg-orange-600 text-white' : 'bg-slate-800 text-slate-300'}`}>
+            <button onClick={() => setTab('kitchen')} className={`flex-1 rounded-2xl px-3 py-2 text-sm font-semibold ${tab === 'kitchen' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300'}`}>
               Monitor de Cocina
             </button>
             <button onClick={() => setTab('peers')} className={`flex-1 rounded-2xl px-3 py-2 text-sm font-semibold ${tab === 'peers' ? 'bg-violet-600 text-white' : 'bg-slate-800 text-slate-300'}`}>
@@ -393,8 +393,8 @@ export default function DeliveryPanel() {
                                 </div>
 
                                 {order.notas && (
-                                  <div className="rounded-3xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
-                                    <p className="font-semibold text-amber-200">Observaciones</p>
+                                  <div className="rounded-3xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+                                    <p className="font-semibold text-blue-800">Observaciones</p>
                                     <p className="mt-1 text-slate-100">{order.notas}</p>
                                   </div>
                                 )}
@@ -451,7 +451,7 @@ export default function DeliveryPanel() {
                           <p className="mt-1 text-sm font-semibold text-white">{order.cliente_nombre}</p>
                           <p className="text-xs text-slate-400">{order.cliente_direccion || 'Retiro'}{order.entre_calles ? ` — ${order.entre_calles}` : ''}</p>
                         </div>
-                        <span className="rounded-full bg-orange-500/10 px-2.5 py-1 text-[11px] font-semibold text-orange-300">Cocina</span>
+                        <span className="status-preparing rounded-full px-2.5 py-1 text-[11px] font-semibold">Cocina</span>
                       </div>
 
                       <div className="mt-3 space-y-2">
@@ -460,7 +460,7 @@ export default function DeliveryPanel() {
                             <div key={`${order.id}-${itemIndex}`} className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-950/70 px-2 py-2">
                               <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-slate-800">
                                 <img
-                                  src={(product as any).imagen_url || '/placeholder-food.png'}
+                                  src={product.imagen_url || '/placeholder-food.png'}
                                   alt={product.nombre}
                                   className="h-full w-full object-cover"
                                   onError={(e) => {
@@ -473,8 +473,8 @@ export default function DeliveryPanel() {
                                   <p className="truncate text-sm font-semibold text-white">{product.nombre}</p>
                                   <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-400">x{product.cantidad}</span>
                                 </div>
-                                {product.notas || (product as any).observaciones ? (
-                                  <p className="mt-1 truncate text-xs text-amber-300">{(product as any).notas || (product as any).observaciones}</p>
+                                {product.notas || product.observaciones ? (
+                                  <p className="mt-1 truncate text-xs text-cyan-300">{product.notas || product.observaciones}</p>
                                 ) : null}
                               </div>
                             </div>
@@ -485,8 +485,8 @@ export default function DeliveryPanel() {
                       </div>
 
                       {order.notas ? (
-                        <div className="mt-3 rounded-2xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-                          <p className="font-semibold text-amber-200">Notas del pedido</p>
+                        <div className="mt-3 rounded-2xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                          <p className="font-semibold text-blue-800">Notas del pedido</p>
                           <p className="mt-1 text-slate-200">{order.notas}</p>
                         </div>
                       ) : null}
@@ -515,7 +515,7 @@ export default function DeliveryPanel() {
 
         {/* Footer */}
         <div className="mt-8 text-center text-xs text-slate-500 pb-4">
-          <p>Última actualización: {new Date().toLocaleTimeString('es-AR')}</p>
+          <p>Última actualización: {new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</p>
         </div>
       </div>
     </div>

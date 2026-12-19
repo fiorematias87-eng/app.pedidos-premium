@@ -196,7 +196,7 @@ export default function PedidoTrackingPage() {
           </div>
 
           <div className="rounded-[24px] border border-slate-800 bg-slate-900/70 p-4">
-            <div className="flex items-center gap-2 text-amber-400">
+            <div className="flex items-center gap-2 text-blue-600">
               <MapPin className="h-4 w-4" />
               <span className="text-sm font-semibold">Detalle</span>
             </div>

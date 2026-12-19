@@ -3,15 +3,15 @@ import { ArrowRight, Banknote, Clock, Copy, CreditCard, Home, MapPin, Search, Sh
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
+import PremiumCarousel from '../components/client/PremiumCarousel';
 import { supabase } from '../lib/supabase';
 import type { Categoria, Producto, TiendaConfig } from '../types/delivery';
 
 const formatCurrency = (value: number) =>
-  new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: 'ARS',
-    maximumFractionDigits: 0,
-  }).format(value);
+  `$ ${new Intl.NumberFormat('es-AR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value)}`;
 
 type CartItem = {
   id: string;
@@ -490,18 +490,18 @@ export default function HomeCliente() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#020617] text-slate-100">
+      <div className="client-theme flex min-h-screen items-center justify-center">
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-400/30 border-t-cyan-400" aria-label="Cargando tienda" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#020617] text-slate-100">
+    <div className="client-theme min-h-screen overflow-x-hidden">
       <div className="mx-auto flex min-h-screen w-full max-w-6xl min-w-0 flex-col px-3 py-3 sm:px-6 lg:items-center lg:justify-center lg:py-8">
         <div className="w-full max-w-5xl overflow-hidden rounded-[32px] border border-cyan-950/70 bg-[#07111f] shadow-[0_0_0_1px_rgba(34,211,238,0.08),0_30px_80px_rgba(2,6,23,0.7)] lg:min-h-[900px]">
           <div className="relative">
-            {config?.portada_url ? <img src={config.portada_url} alt="Portada" className="h-56 w-full object-cover" /> : <div className="h-56 w-full bg-gradient-to-br from-cyan-600/40 via-slate-900 to-amber-500/20" />}
+            {config?.portada_url ? <img src={config.portada_url} alt="Portada" className="h-56 w-full object-cover" /> : <div className="h-56 w-full bg-gradient-to-br from-sky-600/40 via-slate-900 to-blue-500/20" />}
             <div className="absolute inset-0 bg-gradient-to-t from-[#07111f] via-transparent to-transparent" />
             <div className="absolute left-1/2 top-[140px] flex h-24 w-24 -translate-x-1/2 items-center justify-center rounded-full border-4 border-cyan-400/70 bg-slate-900 shadow-lg shadow-cyan-500/20">
               {config?.logo_url ? <img src={config.logo_url} alt="Logo" className="h-full w-full rounded-full object-cover" /> : <div className="text-3xl font-semibold text-cyan-300">LF</div>}
@@ -513,7 +513,7 @@ export default function HomeCliente() {
               <section className="min-w-0 space-y-6">
                 <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-6 shadow-sm shadow-slate-950/20">
                   <div className="flex min-w-0 flex-col items-center gap-4 text-center md:items-start md:text-left">
-                    <div className="flex items-center gap-2 text-amber-400">
+                    <div className="flex items-center gap-2 text-sky-400">
                       {Array.from({ length: 5 }).map((_, index) => <Star key={index} className="h-4 w-4 fill-current" />)}
                     </div>
                     <div className="w-full min-w-0">
@@ -535,11 +535,13 @@ export default function HomeCliente() {
 
                 {status ? <div className="rounded-2xl border border-cyan-900/70 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-200">{status}</div> : null}
 
+                <PremiumCarousel products={products} formatCurrency={formatCurrency} />
+
                 {clubActivo ? (
-                  <div className="min-w-0 rounded-[28px] border border-amber-400/30 bg-gradient-to-br from-amber-400/20 via-slate-900 to-cyan-500/10 p-5 shadow-lg shadow-amber-950/20">
-                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-amber-300">Club de Premios</p>
+                  <div className="min-w-0 rounded-[28px] border border-sky-400/30 bg-gradient-to-br from-sky-400/20 via-slate-900 to-blue-500/10 p-5 shadow-lg shadow-blue-950/20">
+                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-sky-300">Club de Premios</p>
                     <p className="mt-2 break-words text-base font-semibold leading-7 text-white">
-                      🔥 ¡Club de Premios! Sumá puntos con tu compra. ¡Tenés <span className="text-amber-300">{misPuntos}</span> puntos! Canjeá <span className="text-amber-300">{puntosRequeridos}</span> puntos por un <span className="text-cyan-300">{productoPremio?.nombre}</span> Gratis
+                      🔥 ¡Club de Premios! Sumá puntos con tu compra. ¡Tenés <span className="text-sky-300">{misPuntos}</span> puntos! Canjeá <span className="text-sky-300">{puntosRequeridos}</span> puntos por un <span className="text-sky-300">{productoPremio?.nombre}</span> Gratis
                     </p>
                   </div>
                 ) : null}
@@ -622,7 +624,7 @@ export default function HomeCliente() {
                           ) : (
                             <div className="flex h-40 w-full items-center justify-center bg-slate-800 text-sm text-slate-500">Sin imagen</div>
                           )}
-                          <span className="absolute left-4 top-4 rounded-full bg-amber-400 px-3 py-1 text-sm font-semibold text-slate-950 shadow-sm shadow-amber-500/30">{formatCurrency(producto.precio)}</span>
+                          <span className="absolute left-4 top-4 rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">{formatCurrency(producto.precio)}</span>
                         </div>
                         <div className="mt-4 flex flex-col gap-2">
                           <div>
@@ -631,7 +633,7 @@ export default function HomeCliente() {
                           </div>
                           <div className="mt-3 flex items-center justify-between gap-3">
                             <span className="rounded-full bg-slate-800 px-3 py-2 text-xs uppercase tracking-[0.18em] text-slate-400">{categories.find((cat) => cat.id === producto.categoria_id)?.nombre || 'General'}</span>
-                            <button onClick={() => addToCart(producto)} disabled={isStoreClosed} aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`} className="ml-auto flex h-12 w-12 items-center justify-center rounded-3xl bg-amber-400 text-2xl font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70 sm:h-14 sm:w-14">
+                            <button onClick={() => addToCart(producto)} disabled={isStoreClosed} aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`} className="theme-button ml-auto flex h-12 w-12 items-center justify-center text-2xl disabled:cursor-not-allowed disabled:opacity-50 sm:h-14 sm:w-14">
                               +
                             </button>
                           </div>
@@ -667,7 +669,7 @@ export default function HomeCliente() {
 
                   <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-5 shadow-sm shadow-slate-950/10">
                     {clubActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
-                      <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="mb-4 w-full rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:from-amber-300 hover:to-orange-300 disabled:cursor-not-allowed disabled:opacity-60">
+                      <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="theme-button mb-4 min-h-12 w-full px-4 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-60">
                         [ Agregar Premio Gratis al Pedido ]
                       </button>
                     ) : null}
@@ -676,7 +678,7 @@ export default function HomeCliente() {
                       <div className="flex items-center justify-between text-sm text-slate-400"><span>Envío</span><span>{formatCurrency(envio)}</span></div>
                       <div className="rounded-3xl border border-slate-800 bg-slate-950/80 p-4 text-base font-semibold text-white"><span>Total</span><span>{formatCurrency(total)}</span></div>
                     </div>
-                    <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mt-4 w-full rounded-3xl bg-amber-400 px-4 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-amber-500/20 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:shadow-none">Ver checkout</button>
+                    <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="theme-button mt-4 min-h-12 w-full px-4 py-3 disabled:cursor-not-allowed disabled:opacity-50">Ver checkout</button>
                   </div>
                 </div>
               </aside>
@@ -685,19 +687,19 @@ export default function HomeCliente() {
 
           {cart.length > 0 ? (
             <div className="fixed bottom-16 left-0 right-0 z-30 px-4 pb-2 sm:px-6">
-              <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mx-auto flex w-full max-w-5xl items-center justify-between rounded-3xl border border-cyan-500/30 bg-[#0f172a]/95 px-4 py-3 text-sm text-slate-100 shadow-[0_0_0_1px_rgba(56,189,248,0.12)] backdrop-blur disabled:cursor-not-allowed disabled:opacity-60">
+              <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mx-auto flex w-full max-w-5xl items-center justify-between rounded-3xl border border-slate-200 bg-white/95 px-4 py-3 text-sm text-slate-800 shadow-md backdrop-blur disabled:cursor-not-allowed disabled:opacity-60">
                 <span>🛒 {cart.reduce((sum, item) => sum + item.cantidad, 0)} items</span>
                 <span>Total: {formatCurrency(total)}</span>
-                <span className="font-semibold text-cyan-300">👉 Ver mi pedido</span>
+                <span className="font-semibold text-blue-600">Ver mi pedido</span>
               </button>
             </div>
           ) : null}
           <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-800 bg-[#050816]/95 backdrop-blur">
             <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
-              <button className="flex flex-1 flex-col items-center gap-1 text-sm text-cyan-400"><Home className="h-5 w-5" />Menú</button>
+              <button className="flex flex-1 flex-col items-center gap-1 text-sm text-blue-600"><Home className="h-5 w-5" />Menú</button>
               <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="flex flex-1 flex-col items-center gap-1 text-sm text-slate-300 disabled:cursor-not-allowed disabled:opacity-50">
                 <ShoppingBag className="h-5 w-5" />Carrito
-                {cart.length ? <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-semibold text-slate-950">{cart.reduce((sum, item) => sum + item.cantidad, 0)}</span> : null}
+                {cart.length ? <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-600">{cart.reduce((sum, item) => sum + item.cantidad, 0)}</span> : null}
               </button>
             </div>
           </div>
@@ -736,25 +738,25 @@ export default function HomeCliente() {
                         </div>
 
                         {clubActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
-                          <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="w-full rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:from-amber-300 hover:to-orange-300 disabled:cursor-not-allowed disabled:opacity-60">
+                          <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="theme-button min-h-12 w-full px-4 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-60">
                             [ Agregar Premio Gratis al Pedido ]
                           </button>
                         ) : null}
 
                         <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <button onClick={() => setDeliveryMethod('delivery')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${deliveryMethod === 'delivery' ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                            <button onClick={() => setDeliveryMethod('delivery')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${deliveryMethod === 'delivery' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300'}`}>
                               <Truck className="h-5 w-5" /> Delivery
                             </button>
-                            <button onClick={() => setDeliveryMethod('retiro')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${deliveryMethod === 'retiro' ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                            <button onClick={() => setDeliveryMethod('retiro')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${deliveryMethod === 'retiro' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300'}`}>
                               <Store className="h-5 w-5" /> Retiro
                             </button>
                           </div>
                           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                            <button onClick={() => setPaymentMethod('efectivo')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${paymentMethod === 'efectivo' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                            <button onClick={() => setPaymentMethod('efectivo')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${paymentMethod === 'efectivo' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300'}`}>
                               <Banknote className="h-5 w-5" /> Efectivo
                             </button>
-                            <button onClick={() => setPaymentMethod('transferencia')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${paymentMethod === 'transferencia' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                            <button onClick={() => setPaymentMethod('transferencia')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${paymentMethod === 'transferencia' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300'}`}>
                               <CreditCard className="h-5 w-5" /> Transferencia
                             </button>
                           </div>
@@ -795,7 +797,7 @@ export default function HomeCliente() {
                             <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-3 text-base font-semibold text-white"><span>Total</span><span>{formatCurrency(total)}</span></div>
                           </div>
 
-                          <button type="button" disabled={submitting || isStoreClosed} onClick={() => void handleEnviarWhatsApp()} className="w-full rounded-3xl bg-amber-400 px-5 py-4 text-base font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-70">
+                          <button type="button" disabled={submitting || isStoreClosed} onClick={() => void handleEnviarWhatsApp()} className="theme-button min-h-12 w-full px-5 py-3 disabled:cursor-not-allowed disabled:opacity-70">
                             {submitting ? 'Procesando...' : isStoreClosed ? 'Local cerrado' : 'Enviar pedido por WhatsApp 📲'}
                           </button>
                         </form>
