@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, ImageIcon, Landmark, Loader2, LogOut, PackageCheck, Sparkles, Truck, UserRound, Wallet, Plus, X } from 'lucide-react';
+import { ArrowLeft, BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, Package, PackageCheck, Sparkles, Truck, UserRound, Wallet, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -57,7 +57,8 @@ function normalizeTiendaConfig(raw: any): TiendaConfig {
 
 const metricCards = [
   { title: 'Ventas hoy', icon: CircleDollarSign },
-  { title: 'Pedidos', icon: ClipboardList },
+  { title: 'Pedidos nuevos', icon: BellRing },
+  { title: 'Pedidos hoy', icon: ClipboardList },
   { title: 'Ticket promedio', icon: Wallet },
 ];
 
@@ -65,10 +66,9 @@ type TodayMetrics = {
   ventasHoy: number;
   pedidosHoy: number;
   ticketPromedio: number;
-  paymentBreakdown: Array<{ metodo: string; count: number; total: number }>;
 };
 
-const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'metodo_pago' | 'created_at'>>): TodayMetrics => {
+const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'created_at'>>): TodayMetrics => {
   const hoyArgentina = new Date().toLocaleDateString('es-AR', { timeZone: 'America/Buenos_Aires' });
   const pedidosDelDia = pedidos.filter((pedido) => {
     const fechaArgentina = new Date(pedido.created_at).toLocaleDateString('es-AR', { timeZone: 'America/Buenos_Aires' });
@@ -78,16 +78,7 @@ const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'met
   const pedidosHoy = pedidosDelDia.length;
   const ticketPromedio = pedidosDelDia.length ? Math.round(ventasHoy / pedidosDelDia.length) : 0;
 
-  const paymentBreakdown = ['efectivo', 'transferencia'].map((metodo) => {
-    const methodOrders = pedidosDelDia.filter((pedido) => pedido.metodo_pago === metodo);
-    return {
-      metodo,
-      count: methodOrders.length,
-      total: methodOrders.reduce((sum, pedido) => sum + Number(pedido.total || 0), 0),
-    };
-  });
-
-  return { ventasHoy, pedidosHoy, ticketPromedio, paymentBreakdown };
+  return { ventasHoy, pedidosHoy, ticketPromedio };
 };
 
   
@@ -119,7 +110,7 @@ type ProductSectionProps = {
   setCurrentProductImage: React.Dispatch<React.SetStateAction<string | null>>;
   editingProductFile: File | null;
   setEditingProductFile: React.Dispatch<React.SetStateAction<File | null>>;
-  handleSaveProducto: (e?: React.FormEvent) => Promise<void>;
+  handleSaveProducto: (e?: React.FormEvent) => Promise<boolean>;
   handleDeleteProduct: (id: string) => Promise<void>;
   handleToggleProduct: (product: Producto, value: boolean) => Promise<void>;
   handleUpload: (field: 'logo_url' | 'portada_url' | 'imagen_url', file: File | null) => Promise<void>;
@@ -152,8 +143,7 @@ function ProductSection({
   uploadingField,
   handleNuevoProductoBtn,
 }: ProductSectionProps) {
-  const [isProductsOpen, setIsProductsOpen] = useState(true);
-  const [isProductFormOpen, setIsProductFormOpen] = useState(false);
+  const [productTab, setProductTab] = useState<'list' | 'create'>('list');
   const isEditing = Boolean(editingProductId || editingProduct?.id);
   const formTitle = isEditing ? 'Editar producto' : 'Nuevo producto';
   const activeProduct = isEditing
@@ -179,7 +169,7 @@ function ProductSection({
           type="button"
           onClick={() => {
             handleNuevoProductoBtn();
-            setIsProductFormOpen(false);
+            setProductTab('list');
           }}
           className="min-h-11 shrink-0 rounded-xl border border-slate-700 px-3 text-sm text-slate-300 transition hover:bg-slate-800"
         >
@@ -242,10 +232,12 @@ function ProductSection({
           {(currentProductImage || activeProduct.imagen_url) ? <img src={currentProductImage || activeProduct.imagen_url} alt="Preview producto" className="mt-3 h-24 w-24 rounded-xl bg-slate-900 object-contain" /> : null}
         </label>
         <button
-          onClick={(e) => void handleSaveProducto(e)}
-          className="min-h-11 w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 sm:col-span-2"
+          onClick={async (e) => {
+            if (await handleSaveProducto(e)) setProductTab('list');
+          }}
+          className="theme-button min-h-11 w-full px-4 py-3 text-sm sm:col-span-2"
         >
-          {isEditing ? 'Guardar Cambios' : '+ Crear Producto'}
+          {isEditing ? 'Guardar cambios' : 'Crear producto'}
         </button>
       </div>
     </div>
@@ -254,33 +246,31 @@ function ProductSection({
   return (
     <div className="space-y-3">
       <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/50">
-        <button
-          type="button"
-          onClick={() => setIsProductsOpen((prev) => !prev)}
-          className="flex min-h-12 w-full items-center justify-between px-4 text-left text-sm font-semibold text-white transition hover:bg-slate-900"
-        >
-          <span className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-violet-300" />Catálogo · {filteredProducts.length} productos</span>
-          <span>{isProductsOpen ? '▲' : '▼'}</span>
-        </button>
-        <div className={`grid transition-[grid-template-rows,opacity] duration-300 ${isProductsOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+        <div className="flex gap-2 border-b border-slate-800 p-3">
+          <button type="button" onClick={() => setProductTab('list')} aria-pressed={productTab === 'list'} className={`min-h-11 flex-1 rounded-full px-4 text-sm font-semibold ${productTab === 'list' ? 'bg-cyan-600 text-white' : 'bg-white text-slate-600'}`}>
+            Mis Productos
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (productTab !== 'create') handleNuevoProductoBtn();
+              setProductTab('create');
+            }}
+            aria-pressed={productTab === 'create'}
+            className={`min-h-11 flex-1 rounded-full px-4 text-sm font-semibold ${productTab === 'create' ? 'bg-cyan-600 text-white' : 'bg-white text-slate-600'}`}
+          >
+            Crear Nuevo
+          </button>
+        </div>
+        <div>
           <div className="min-h-0">
             <div className="max-h-[68dvh] overflow-y-auto border-t border-slate-800">
-              <div className="sticky top-0 z-10 border-b border-slate-800 bg-slate-950/95 p-3 shadow-md shadow-slate-950/30 backdrop-blur">
+              <div className={`${productTab === 'list' ? 'sticky top-0 z-10' : 'hidden'} border-b border-slate-800 bg-slate-950/95 p-3 shadow-md shadow-slate-950/30 backdrop-blur`}>
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-base font-semibold text-white">Productos</h2>
+                    <h2 className="text-base font-semibold text-white">Mis Productos · {filteredProducts.length}</h2>
                     <p className="text-xs text-slate-400">Buscá, filtrá y editá el catálogo</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleNuevoProductoBtn();
-                      setIsProductFormOpen(true);
-                    }}
-                    className="min-h-11 shrink-0 rounded-xl bg-cyan-500 px-3 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:bg-cyan-400"
-                  >
-                    + Agregar
-                  </button>
                 </div>
                 <div className="mt-3 grid gap-2 sm:grid-cols-[1.3fr_0.7fr]">
                   <input
@@ -303,14 +293,13 @@ function ProductSection({
                 </div>
               </div>
 
+              {productTab === 'create' ? productEditor : (
               <div className="space-y-2 p-3">
-                {isProductFormOpen && !isEditing ? productEditor : null}
                 {filteredProducts.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/80 p-4 text-sm text-slate-400">No hay productos para mostrar.</div>
                 ) : (
                   filteredProducts.map((product) => {
                     const categoryName = categories.find((category) => category.id === product.categoria_id)?.nombre || 'Sin categoría';
-                    const isSelectedForEdit = isEditing && editingProductId === product.id;
                     return (
                       <div key={product.id} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3 shadow-sm shadow-slate-950/20">
                         <div className="flex min-w-0 items-center gap-3">
@@ -333,7 +322,7 @@ function ProductSection({
                               setEditingProduct(product);
                               setCurrentProductImage(product.imagen_url || null);
                               setEditingProductFile(null);
-                              setIsProductFormOpen(true);
+                              setProductTab('create');
                             }}
                             className="min-h-11 shrink-0 rounded-xl bg-sky-500/15 px-3 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
                           >
@@ -356,12 +345,12 @@ function ProductSection({
                             🗑️ Eliminar
                           </button>
                         </div>
-                        {isSelectedForEdit && isProductFormOpen ? <div className="mt-3 border-t border-cyan-500/20 pt-3">{productEditor}</div> : null}
                       </div>
                     );
                   })
                 )}
               </div>
+              )}
             </div>
           </div>
         </div>
@@ -419,7 +408,10 @@ export default function AdminPanel() {
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [showDriverModal, setShowDriverModal] = useState(false);
   const [driverForm, setDriverForm] = useState({ nombre: '', telefono: '', usuario: '', pin: '' });
-  const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, pedidosHoy: 0, ticketPromedio: 0, paymentBreakdown: [] });
+  const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, pedidosHoy: 0, ticketPromedio: 0 });
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [mobileTab, setMobileTab] = useState<'inicio' | 'pedidos' | 'productos' | 'mas'>('inicio');
+  const [mobileMoreSection, setMobileMoreSection] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = config.nombre ? `${config.nombre} | Admin` : 'Panel de administración';
@@ -487,8 +479,12 @@ export default function AdminPanel() {
   };
 
   const refreshOrders = async () => {
-    const pedidos = await pedidosService.getPedidosForAdmin();
-    setOrders(pedidos);
+    try {
+      const pedidos = await pedidosService.getPedidosForAdmin();
+      setOrders(pedidos);
+    } finally {
+      setOrdersLoading(false);
+    }
   };
 
   // --- Historial avanzado modal helpers (moved inside component)
@@ -770,10 +766,10 @@ export default function AdminPanel() {
     try {
       const { data, error } = await supabase
         .from('pedidos')
-        .select('id,total,estado,metodo_pago,created_at');
+        .select('id,total,estado,created_at');
 
       if (error) throw error;
-      setTodayMetrics(buildTodayMetrics((data || []) as Array<Pick<Pedido, 'estado' | 'total' | 'metodo_pago' | 'created_at'>>));
+      setTodayMetrics(buildTodayMetrics((data || []) as Array<Pick<Pedido, 'estado' | 'total' | 'created_at'>>));
     } catch (error) {
       console.error('Error cargando métricas del día:', error);
     }
@@ -1128,7 +1124,7 @@ export default function AdminPanel() {
     await fetchAdminData();
   };
 
-  const handleSaveProducto = async (e?: React.FormEvent) => {
+  const handleSaveProducto = async (e?: React.FormEvent): Promise<boolean> => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
 
     const isEditingLocal = Boolean(editingProductId);
@@ -1136,16 +1132,16 @@ export default function AdminPanel() {
 
     if (!active.nombre || !String(active.nombre).trim()) {
       toast.error('Completá el nombre del producto');
-      return;
+      return false;
     }
     if (!active.categoria_id) {
       toast.error('Seleccioná una categoría');
-      return;
+      return false;
     }
     const precioNum = Number(active.precio);
     if (!Number.isFinite(precioNum)) {
       toast.error('El precio debe ser un número válido');
-      return;
+      return false;
     }
 
     let imageUrl = currentProductImage || active.imagen_url || null;
@@ -1163,7 +1159,7 @@ export default function AdminPanel() {
         if (uploadError) {
           console.error('Error subiendo imagen:', uploadError);
           toast.error('Error al subir la nueva imagen.');
-          return;
+          return false;
         }
 
         const { data: publicUrlData } = supabase.storage
@@ -1174,7 +1170,7 @@ export default function AdminPanel() {
       } catch (err) {
         console.error('Error subiendo imagen:', err);
         toast.error('No se pudo subir la imagen');
-        return;
+        return false;
       } finally {
         setUploadingField(null);
       }
@@ -1203,9 +1199,11 @@ export default function AdminPanel() {
       resetFormulario();
       setEditingProductFile(null);
       await loadAllData();
+      return true;
     } catch (err: any) {
       console.error('Error guardando producto:', err);
       toast.error(`No se pudo guardar el producto: ${err.message || 'Error desconocido'}`);
+      return false;
     }
   };
 
@@ -1491,9 +1489,45 @@ export default function AdminPanel() {
   const tiendaInfo = config;
   const idTienda = config?.id || tiendaInfo?.id || '';
   const urlTienda = `${window.location.origin}/`;
+  const productSectionProps: ProductSectionProps = {
+    categories,
+    products,
+    filteredProducts,
+    search,
+    selectedCategory,
+    setSearch,
+    setSelectedCategory,
+    newProduct,
+    setNewProduct,
+    editingProduct,
+    setEditingProduct,
+    editingProductId,
+    setEditingProductId,
+    currentProductImage,
+    setCurrentProductImage,
+    editingProductFile,
+    setEditingProductFile,
+    handleSaveProducto,
+    handleDeleteProduct,
+    handleToggleProduct,
+    handleUpload,
+    uploadingField,
+    handleNuevoProductoBtn,
+  };
+  const liveOrders = orders
+    .filter((order) => !['completado', 'entregado', 'cancelado'].includes(order.estado))
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  const newOrdersCount = orders.filter((order) => order.estado === 'pendiente').length;
+  const mobileSections = [
+    { key: 'comercio', label: 'Información del comercio', icon: UserRound },
+    { key: 'local', label: 'Configuración del local', icon: Landmark },
+    { key: 'puntos', label: 'Club de puntos', icon: Sparkles },
+    { key: 'categorias', label: 'Categorías', icon: PackageCheck },
+    { key: 'configuracion', label: 'Configuración de tienda', icon: Landmark },
+  ];
 
   return (
-    <div className="min-h-dvh bg-[#020617] text-slate-100">
+    <div className="admin-theme min-h-dvh" data-mobile-tab={mobileTab} data-mobile-section={mobileMoreSection || ''} data-mobile-section-open={mobileMoreSection ? 'true' : 'false'}>
       <style>{`
         @media screen {
           .print-only { display: none; }
@@ -1520,18 +1554,33 @@ export default function AdminPanel() {
           button, a, input, select, textarea, nav, header, footer, .rounded-[32px], .border, .bg-[#07111f] { display: none !important; }
         }
       `}</style>
-      <div className="mx-auto max-w-6xl px-2 py-2 sm:px-6 sm:py-4 lg:px-8">
-        <div className="rounded-3xl border border-cyan-950/70 bg-[#07111f] p-3 shadow-[0_16px_48px_rgba(2,6,23,0.45)] sm:rounded-[32px] sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+      <aside className="admin-sidebar fixed inset-y-0 left-0 z-30 hidden w-64 flex-col gap-8 px-5 py-8 lg:flex">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/60">Panel premium</p>
+          <h2 className="mt-2 text-xl font-bold text-white">{config.nombre || 'Lo de Fiore'}</h2>
+        </div>
+        <nav aria-label="Navegación principal" className="flex flex-col gap-2">
+          <a href="#admin-home" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/10"><Home className="mr-3 inline h-4 w-4" />Inicio</a>
+          <a href="#admin-orders" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/10"><ClipboardList className="mr-3 inline h-4 w-4" />Pedidos</a>
+          <a href="#admin-products" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/10"><Package className="mr-3 inline h-4 w-4" />Productos</a>
+          <a href="#admin-settings" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/10"><MoreHorizontal className="mr-3 inline h-4 w-4" />Más</a>
+        </nav>
+        <button type="button" onClick={() => void handleLogout()} className="mt-auto flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm text-white/75 hover:bg-white/10">
+          <LogOut className="h-4 w-4" />Cerrar sesión
+        </button>
+      </aside>
+      <div id="admin-home" className="mx-auto max-w-6xl px-2 py-2 pb-20 sm:px-6 sm:py-4 md:pb-4 lg:mr-8 lg:ml-[17rem] lg:px-8">
+        <div className="theme-card rounded-3xl border border-cyan-950/70 bg-[#07111f] p-3 shadow-[0_16px_48px_rgba(2,6,23,0.45)] sm:rounded-[32px] sm:p-6">
+          <div className="admin-header -mx-3 -mt-3 flex flex-wrap items-center justify-between gap-3 rounded-t-3xl border-b border-slate-800 px-3 py-4 sm:-mx-6 sm:-mt-6 sm:px-6">
             <div>
-              <p className="text-sm uppercase tracking-[0.3em] text-cyan-400">Panel de administración</p>
-              <h1 className="mt-1 text-2xl font-semibold text-white">{config.nombre || 'Lo de Fiore'} • Centro de control</h1>
+              <p className="text-[10px] uppercase tracking-[0.16em] text-cyan-400 md:text-sm md:tracking-[0.3em]">Panel de administración</p>
+              <h1 className="mt-1 text-lg font-semibold text-white md:text-2xl">{config.nombre || 'Lo de Fiore'} • Centro de control</h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => { setShowOrdersModal(true); void loadHistory(1); }}
-                className="flex min-h-11 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
+                className="hidden min-h-11 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800 md:flex"
               >
                 <span className="text-lg">📜</span>
                 Gestión de Pedidos
@@ -1539,19 +1588,19 @@ export default function AdminPanel() {
               <button
                 type="button"
                 onClick={() => setShowDriverModal(true)}
-                className="flex min-h-11 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800"
+                className="hidden min-h-11 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:bg-slate-800 md:flex"
               >
                 <Truck className="h-4 w-4 text-cyan-400" />
                 Repartidores
               </button>
-              <div className={`flex min-h-11 items-center gap-2 rounded-full border border-slate-700 px-3 py-2 ${pulse ? 'bg-amber-500/10' : 'bg-slate-900'}`}>
-                <BellRing className="h-4 w-4 text-amber-400" />
+              <div className={`hidden min-h-11 items-center gap-2 rounded-full border border-slate-700 px-3 py-2 md:flex ${pulse ? 'bg-sky-500/10' : 'bg-slate-900'}`}>
+                <BellRing className="h-4 w-4 text-sky-400" />
                 <span className="text-sm text-slate-300">Actualización en vivo</span>
               </div>
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="flex min-h-11 items-center gap-2 rounded-full border border-red-900/60 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-200 transition hover:bg-red-500/20"
+                className="hidden min-h-11 items-center gap-2 rounded-full border border-red-900/60 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-200 transition hover:bg-red-500/20 md:flex"
               >
                 <LogOut className="h-4 w-4" />
                 Cerrar sesión
@@ -1753,7 +1802,7 @@ export default function AdminPanel() {
                               />
                             </td>
                             <td className="px-3 py-2 truncate max-w-[120px]">#{h.id?.slice(0,8)}</td>
-                            <td className="px-3 py-2">{new Date(h.created_at).toLocaleString('es-AR')}</td>
+                            <td className="px-3 py-2">{new Date(h.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                             <td className="px-3 py-2">{h.cliente_nombre}</td>
                             <td className="px-3 py-2">{h.cliente_direccion}{h.entre_calles ? ` — ${h.entre_calles}` : ''}</td>
                             <td className="px-3 py-2">{h.items?.length || 0}</td>
@@ -1819,7 +1868,193 @@ export default function AdminPanel() {
             </div>
           ) : null}
 
-          <div className="mt-4 mb-2 flex items-center justify-between gap-3 sm:mt-6">
+          <div className="admin-mobile-content md:hidden">
+            {mobileTab === 'inicio' ? (
+              <>
+                <div className="theme-card flex items-center justify-between gap-3 px-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-medium text-slate-500">Ventas hoy</p>
+                    <p className="truncate text-base font-bold text-slate-900">{formatCurrency(ventasHoy)}</p>
+                  </div>
+                  <span className="h-9 border-l border-slate-200" aria-hidden="true" />
+                  <div className="min-w-0 flex-1 text-right">
+                    <p className="text-[11px] font-medium text-slate-500">Pedidos nuevos</p>
+                    <p className="text-base font-bold text-slate-900">{newOrdersCount}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileTab('pedidos')}
+                  className="theme-button mx-auto mt-3 flex min-h-10 w-3/5 max-w-xs items-center justify-center px-4 text-xs uppercase tracking-wide"
+                >
+                  Ver pedidos nuevos
+                </button>
+                <section className="mt-5">
+                  <div className="mb-2 flex items-center justify-between">
+                    <h2 className="text-base font-bold text-slate-900">Pedidos en vivo</h2>
+                    <span className="text-xs text-slate-500">{liveOrders.length} activos</span>
+                  </div>
+                  <div className="theme-card divide-y divide-slate-200 overflow-hidden">
+                    {ordersLoading ? (
+                      Array.from({ length: 5 }).map((_, index) => (
+                        <div key={index} className="flex items-center gap-3 px-3 py-3" aria-hidden="true">
+                          <div className="h-8 w-8 animate-pulse rounded-full bg-slate-200" />
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="h-3 w-2/3 animate-pulse rounded bg-slate-200" />
+                            <div className="h-3 w-1/3 animate-pulse rounded bg-slate-100" />
+                          </div>
+                          <div className="h-8 w-16 animate-pulse rounded-full bg-slate-200" />
+                        </div>
+                      ))
+                    ) : liveOrders.length === 0 ? (
+                      <div className="px-4 py-8 text-center">
+                        <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+                          <ClipboardList className="h-5 w-5" />
+                        </div>
+                        <p className="text-sm font-semibold text-slate-800">Sin pedidos nuevos</p>
+                        <p className="mt-1 text-xs text-slate-500">Los pedidos activos van a aparecer acá.</p>
+                      </div>
+                    ) : liveOrders.slice(0, 12).map((order) => {
+                      const statusLabel = order.estado === 'pendiente' ? 'Pendiente' : order.estado === 'en_preparacion' ? 'En preparación' : 'En reparto';
+                      const statusStyle = order.estado === 'pendiente' ? 'status-pending' : order.estado === 'en_preparacion' ? 'status-preparing' : 'status-ready';
+                      return (
+                        <article key={`${order.id}-${order.estado}`} className="flex animate-[fade-in_180ms_ease-out] items-center gap-2.5 px-3 py-2.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[11px] font-semibold text-slate-500">#{order.id.slice(0, 6)}</span>
+                              <span className="truncate text-sm font-semibold text-slate-900">{order.cliente_nombre}</span>
+                            </div>
+                            <div className="mt-1 flex items-center gap-2">
+                              <span className="text-xs font-bold text-slate-800">{formatCurrency(order.total)}</span>
+                              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusStyle}`}>{statusLabel}</span>
+                              <time className="ml-auto text-[10px] text-slate-500">
+                                {new Date(order.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+                              </time>
+                            </div>
+                          </div>
+                          {order.estado === 'pendiente' ? (
+                            <button type="button" onClick={() => void handleStatusChange(order, 'en_preparacion')} className="theme-button min-h-9 shrink-0 px-3 text-xs">
+                              Aceptar
+                            </button>
+                          ) : null}
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              </>
+            ) : null}
+            {mobileTab === 'pedidos' ? (
+              <div className="mt-3">
+                <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                  <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3">Pedido</th>
+                        <th className="px-4 py-3">Cliente</th>
+                        <th className="px-4 py-3">Hora</th>
+                        <th className="px-4 py-3">Total</th>
+                        <th className="px-4 py-3">Estado</th>
+                        <th className="px-4 py-3">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {ordersLoading ? Array.from({ length: 5 }).map((_, index) => (
+                        <tr key={index}>
+                          {Array.from({ length: 6 }).map((__, cell) => <td key={cell} className="px-4 py-4"><div className="h-4 animate-pulse rounded bg-slate-100" /></td>)}
+                        </tr>
+                      )) : liveOrders.length === 0 ? (
+                        <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">Sin pedidos nuevos</td></tr>
+                      ) : liveOrders.slice(0, 20).map((order) => (
+                        <tr key={order.id} className="transition-colors hover:bg-slate-50">
+                          <td className="px-4 py-3 font-semibold text-slate-700">#{order.id.slice(0, 8)}</td>
+                          <td className="px-4 py-3 font-medium text-slate-900">{order.cliente_nombre}</td>
+                          <td className="px-4 py-3 text-slate-500">{new Date(order.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</td>
+                          <td className="px-4 py-3 font-semibold text-slate-900">{formatCurrency(order.total)}</td>
+                          <td className="px-4 py-3">
+                            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${order.estado === 'pendiente' ? 'status-pending' : order.estado === 'en_preparacion' ? 'status-preparing' : 'status-ready'}`}>
+                              {order.estado === 'pendiente' ? 'Pendiente' : order.estado === 'en_preparacion' ? 'En preparación' : 'En reparto'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            {order.estado === 'pendiente' ? (
+                              <button type="button" onClick={() => void handleStatusChange(order, 'en_preparacion')} className="theme-button min-h-9 px-3 text-xs">Aceptar</button>
+                            ) : order.estado === 'en_preparacion' ? (
+                              <select aria-label={`Asignar repartidor al pedido ${order.id}`} value={order.repartidor_id || ''} onChange={(event) => { if (event.target.value) void handleAssignDriver(order, event.target.value); }} className="min-h-9 rounded-lg border px-2 text-xs">
+                                <option value="">Asignar repartidor</option>
+                                {repartidores.map((driver) => <option key={driver.id} value={driver.id}>{driver.nombre}</option>)}
+                              </select>
+                            ) : <span className="text-xs text-slate-500">{getAssignedDriverName(order)}</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+            {mobileTab === 'productos' ? <div className="mt-3"><ProductSection {...productSectionProps} /></div> : null}
+            {mobileTab === 'mas' ? (
+              mobileMoreSection ? (
+                <div className="mb-3 flex items-center gap-3 rounded-xl bg-white px-2 py-2 shadow-sm">
+                  <button type="button" onClick={() => { setMobileMoreSection(null); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600" aria-label="Volver a Más">
+                    <ArrowLeft className="h-5 w-5" />
+                  </button>
+                  <h2 className="text-sm font-semibold text-slate-900">{mobileSections.find(({ key }) => key === mobileMoreSection)?.label}</h2>
+                </div>
+              ) : (
+                <nav aria-label="Más opciones" className="theme-card mt-3 divide-y divide-slate-200 overflow-hidden">
+                  {mobileSections.map(({ key, label, icon: Icon }) => (
+                    <button key={key} type="button" onClick={() => { setExpanded((prev) => ({ ...prev, [key]: true })); setMobileMoreSection(key); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-sm font-medium text-slate-800">
+                      <Icon className="h-5 w-5 text-cyan-500" />
+                      <span className="flex-1">{label}</span>
+                      <ChevronDown className="h-4 w-4 -rotate-90 text-slate-400" />
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => { setShowDriverModal(true); }} className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-sm font-medium text-slate-800">
+                    <Truck className="h-5 w-5 text-cyan-500" />
+                    <span>Gestión de repartidores</span>
+                    <ChevronDown className="ml-auto h-4 w-4 -rotate-90 text-slate-400" />
+                  </button>
+                  <button type="button" onClick={() => { setShowOrdersModal(true); void loadHistory(1); }} className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-sm font-medium text-slate-800">
+                    <ClipboardList className="h-5 w-5 text-cyan-500" />
+                    <span>Historial de pedidos</span>
+                    <ChevronDown className="ml-auto h-4 w-4 -rotate-90 text-slate-400" />
+                  </button>
+                  <button type="button" onClick={() => void handleLogout()} className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-sm font-medium text-slate-800">
+                    <LogOut className="h-5 w-5 text-cyan-500" />
+                    <span>Cerrar sesión</span>
+                  </button>
+                </nav>
+              )
+            ) : null}
+          </div>
+          <nav aria-label="Navegación inferior" className="admin-mobile-nav fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 md:hidden">
+            {[
+              { key: 'inicio' as const, label: 'Inicio', icon: Home },
+              { key: 'pedidos' as const, label: 'Pedidos', icon: ClipboardList },
+              { key: 'productos' as const, label: 'Productos', icon: Package },
+              { key: 'mas' as const, label: 'Más', icon: MoreHorizontal },
+            ].map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                aria-current={mobileTab === key ? 'page' : undefined}
+                onClick={() => {
+                  setMobileTab(key);
+                  setMobileMoreSection(null);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-500"
+              >
+                <Icon className="h-5 w-5" />
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="admin-sections-view">
+          <div className="mt-4 mb-2 hidden items-center justify-between gap-3 sm:mt-6 md:flex">
             <h2 className="text-lg font-semibold text-white sm:text-xl">Secciones del panel</h2>
             <p className="text-xs text-slate-400">Deslizá para ver más →</p>
           </div>
@@ -1844,54 +2079,40 @@ export default function AdminPanel() {
             className="-mx-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 pb-2 snap-x snap-mandatory scroll-smooth md:mx-0 md:overflow-visible md:px-0 md:pb-0 md:snap-none"
           >
             <div className="flex w-full items-start gap-3 md:flex-col">
-              <div data-carousel-slide className="min-w-0 flex-[0_0_100%] snap-start md:w-full md:flex-none">
+              <div id="admin-orders" data-carousel-slide data-admin-section="pedidos" className="min-w-0 flex-[0_0_100%] snap-start md:w-full md:flex-none">
                 <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70 shadow-sm">
                   <button onClick={() => toggleSection('pedidos')} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-4 text-left text-white">
-                    <span className="flex items-center gap-2 text-base font-semibold"><CircleDollarSign className="h-4 w-4 text-amber-300" />📦 Flujo de pedidos</span>
+                    <span className="flex items-center gap-2 text-base font-semibold"><CircleDollarSign className="h-4 w-4 text-sky-300" />📦 Flujo de pedidos</span>
                     {expanded['pedidos'] ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
                   </button>
                   {expanded['pedidos'] ? (
                     <div className="border-t border-slate-800 px-3 py-3 sm:px-4 sm:py-4">
-                      <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} />
-                      <div className="mt-4 grid grid-cols-3 gap-2 sm:mt-5 sm:gap-3">
+                      <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
                         {metricCards.map((card) => {
                           const Icon = card.icon;
-                          const value = card.title === 'Ventas hoy' ? formatCurrency(ventasHoy) : card.title === 'Pedidos' ? pedidosHoy : formatCurrency(ticketPromedio);
-                          const tone = card.title === 'Ventas hoy'
-                            ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-300'
-                            : card.title === 'Pedidos'
-                              ? 'border-cyan-500/25 bg-cyan-500/5 text-cyan-300'
-                              : 'border-violet-500/25 bg-violet-500/5 text-violet-300';
+                          const value = card.title === 'Ventas hoy'
+                            ? formatCurrency(ventasHoy)
+                            : card.title === 'Pedidos nuevos'
+                              ? newOrdersCount
+                              : card.title === 'Pedidos hoy'
+                                ? pedidosHoy
+                                : formatCurrency(ticketPromedio);
                           return (
-                            <div key={card.title} className={`min-w-0 rounded-2xl border p-3 shadow-sm sm:p-4 ${tone}`}>
-                              <div className="flex min-w-0 items-center gap-1.5 sm:gap-2"><Icon className="h-4 w-4 shrink-0" /><span className="text-[11px] leading-tight sm:text-sm">{card.title}</span></div>
-                              <p className="mt-2 break-words text-base font-bold leading-tight text-white sm:mt-3 sm:text-2xl">{value}</p>
+                            <div key={card.title} className="theme-card min-w-0 p-3">
+                              <div className="flex min-w-0 items-center gap-2 text-slate-500">                              <Icon className="h-4 w-4 shrink-0 text-cyan-500" /><span className="text-xs leading-tight">{card.title}</span></div>
+                              <p className="mt-2 break-words text-lg font-bold leading-tight text-slate-900">{value}</p>
                             </div>
                           );
                         })}
                       </div>
-                      <div className="mt-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3 shadow-sm sm:p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-white sm:text-base">Desglose rápido por medio de pago</p>
-                          <span className="text-xs text-slate-400">Hoy</span>
-                        </div>
-                        <div className="mt-2 grid grid-cols-2 gap-2 sm:mt-3">
-                          {todayMetrics.paymentBreakdown.map((entry) => (
-                            <div key={entry.metodo} className="min-w-0 rounded-2xl border border-slate-800 bg-slate-950/70 p-3">
-                              <p className="text-[10px] uppercase tracking-[0.16em] text-slate-400 sm:text-xs sm:tracking-[0.2em]">{entry.metodo === 'efectivo' ? 'Efectivo' : 'Transferencia'}</p>
-                              <p className="mt-1 text-base font-semibold text-white sm:text-lg">{entry.count} pedidos</p>
-                              <p className="break-words text-sm text-cyan-300">{formatCurrency(entry.total)}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
+                      <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} />
                     </div>
                   ) : null}
                 </div>
               </div>
 
               {[
-              { key: 'productos', title: '🛍️ Gestión de productos', icon: Sparkles, content: <ProductSection categories={categories} products={products} filteredProducts={filteredProducts} search={search} selectedCategory={selectedCategory} setSearch={setSearch} setSelectedCategory={setSelectedCategory} newProduct={newProduct} setNewProduct={setNewProduct} editingProduct={editingProduct} setEditingProduct={setEditingProduct} editingProductId={editingProductId} setEditingProductId={setEditingProductId} currentProductImage={currentProductImage} setCurrentProductImage={setCurrentProductImage} editingProductFile={editingProductFile} setEditingProductFile={setEditingProductFile} handleSaveProducto={handleSaveProducto} handleDeleteProduct={handleDeleteProduct} handleToggleProduct={handleToggleProduct} handleUpload={handleUpload} uploadingField={uploadingField} handleNuevoProductoBtn={handleNuevoProductoBtn} /> },
+              { key: 'productos', title: '🛍️ Gestión de productos', icon: Sparkles, content: <ProductSection {...productSectionProps} /> },
               {
                 key: 'comercio',
                 title: '👤 Información del comercio',
@@ -1931,25 +2152,25 @@ export default function AdminPanel() {
                   </div>
                 ),
               },
-              { key: 'puntos', title: '🎮 Club de Puntos', icon: Sparkles, content: <div className="space-y-4"><div className="flex flex-col gap-3 rounded-2xl border border-cyan-900/70 bg-cyan-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-white">Centro de control del juego</p><p className="mt-1 text-xs text-slate-400">Premiá la fidelidad de tus clientes con cada pedido entregado.</p></div><button type="button" onClick={() => setConfig((prev) => ({ ...prev, puntos_juego_activo: !prev.puntos_juego_activo }))} className={`rounded-full px-4 py-3 text-sm font-bold transition ${config.puntos_juego_activo ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`} aria-pressed={Boolean(config.puntos_juego_activo)}>{config.puntos_juego_activo ? '🟢 JUEGO ACTIVO' : '⚪ JUEGO INACTIVO'}</button></div><div className="grid gap-3 md:grid-cols-2"><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Puntos requeridos para el premio</span><input type="number" min="1" step="1" value={config.puntos_requeridos ?? 100} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_requeridos: Number(e.target.value) }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Producto premio</span><select value={config.puntos_premio_producto_id || ''} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_premio_producto_id: e.target.value || null }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"><option value="">Seleccionar producto</option>{products.filter((product) => product.disponible).map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}</select></label></div><button type="button" onClick={() => void handleSavePointsConfig()} disabled={savingConfigSection === 'game'} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-70 sm:w-auto">{savingConfigSection === 'game' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Club de Puntos'}</button></div> },
-              { key: 'categorias', title: '📚 Estructura de secciones (categorías)', icon: PackageCheck, content: <div className="space-y-3"><div className="flex gap-2"><input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Agregar categoría" /><button onClick={handleCreateCategory} className="min-h-11 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950">Agregar</button></div><div className="space-y-2">{categories.map((category, index) => <div key={category.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-3 py-3 text-sm"><div className="flex items-center gap-2"><span>{['🍕','🥟','🍔'][index % 3]}</span><span>{category.nombre}</span></div><div className="flex gap-2"><button onClick={() => { setEditingCategoryId(category.id); setEditingCategoryName(category.nombre); }} className="min-h-11 rounded-full bg-slate-800 px-3 py-1 text-xs">Editar</button><button onClick={() => { void handleDeleteCategory(category.id); }} className="min-h-11 rounded-full bg-rose-500/15 px-3 py-1 text-xs text-rose-300">Eliminar</button></div></div>)}</div>{editingCategoryId ? <div className="flex gap-2"><input value={editingCategoryName} onChange={(e) => setEditingCategoryName(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" /><button onClick={() => { void handleUpdateCategory(editingCategoryId, editingCategoryName); }} className="min-h-11 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar</button></div> : null}</div> },
-              { key: 'configuracion', title: '⚙️ Configuración de tienda', icon: Landmark, content: <div className="grid gap-3 md:grid-cols-2"><div className="space-y-3"><label className="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm"><span className="mb-2 block text-slate-400">Logo del comercio</span><input type="file" accept="image/*" onChange={(e) => void handleUpload('logo_url', e.target.files?.[0] || null)} className="w-full text-slate-300" />{uploadingField === 'logo_url' ? <div className="mt-2 flex items-center gap-2 text-cyan-400"><Loader2 className="h-4 w-4 animate-spin" />Subiendo imagen...</div> : null}{config.logo_url ? <img src={config.logo_url} alt="Preview logo" className="mt-3 h-20 w-full rounded-2xl object-cover" /> : null}</label><label className="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm"><span className="mb-2 block text-slate-400">Portada</span><input type="file" accept="image/*" onChange={(e) => void handleUpload('portada_url', e.target.files?.[0] || null)} className="w-full text-slate-300" />{uploadingField === 'portada_url' ? <div className="mt-2 flex items-center gap-2 text-cyan-400"><Loader2 className="h-4 w-4 animate-spin" />Subiendo imagen...</div> : null}{config.portada_url ? <img src={config.portada_url} alt="Preview portada" className="mt-3 h-24 w-full rounded-2xl object-cover" /> : null}</label></div><div className="space-y-3"><input value={config.banco || ''} onChange={(e) => setConfig({ ...config, banco: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Banco" /><input value={config.titular_nombre || ''} onChange={(e) => setConfig({ ...config, titular_nombre: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Titular" /><input value={config.titular_cuit || ''} onChange={(e) => setConfig({ ...config, titular_cuit: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="CUIT / CUIL" /><input value={config.alias || ''} onChange={(e) => setConfig({ ...config, alias: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Alias" /><input value={config.cbu_cvu || ''} onChange={(e) => setConfig({ ...config, cbu_cvu: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="CBU / CVU" /><button onClick={() => void handleSaveBankConfig()} className="flex items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">{savingConfigSection === 'bank' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Cambios'}</button></div></div> },
+              { key: 'puntos', title: '🎮 Club de Puntos', icon: Sparkles, content: <div className="space-y-4"><div className="flex flex-col gap-3 rounded-2xl border border-cyan-900/70 bg-cyan-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-white">Centro de control del juego</p><p className="mt-1 text-xs text-slate-400">Premiá la fidelidad de tus clientes con cada pedido entregado.</p></div><button type="button" onClick={() => setConfig((prev) => ({ ...prev, puntos_juego_activo: !prev.puntos_juego_activo }))} className={`rounded-full px-4 py-3 text-sm font-bold transition ${config.puntos_juego_activo ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`} aria-pressed={Boolean(config.puntos_juego_activo)}>{config.puntos_juego_activo ? '🟢 JUEGO ACTIVO' : '⚪ JUEGO INACTIVO'}</button></div><div className="grid gap-3 md:grid-cols-2"><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Puntos requeridos para el premio</span><input type="number" min="1" step="1" value={config.puntos_requeridos ?? 100} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_requeridos: Number(e.target.value) }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Producto premio</span><select value={config.puntos_premio_producto_id || ''} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_premio_producto_id: e.target.value || null }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"><option value="">Seleccionar producto</option>{products.filter((product) => product.disponible).map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}</select></label></div><button type="button" onClick={() => void handleSavePointsConfig()} disabled={savingConfigSection === 'game'} className="theme-button inline-flex min-h-11 w-full items-center justify-center gap-2 px-4 py-3 text-sm disabled:cursor-wait disabled:opacity-70 sm:w-auto">{savingConfigSection === 'game' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Club de Puntos'}</button></div> },
+              { key: 'categorias', title: '📚 Estructura de secciones (categorías)', icon: PackageCheck, content: <div className="space-y-3"><div className="flex gap-2"><input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Agregar categoría" /><button onClick={handleCreateCategory} className="theme-button min-h-11 px-4 py-3 text-sm">Agregar</button></div><div className="space-y-2">{categories.map((category, index) => <div key={category.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-3 py-3 text-sm"><div className="flex items-center gap-2"><span>{['🍕','🥟','🍔'][index % 3]}</span><span>{category.nombre}</span></div><div className="flex gap-2"><button onClick={() => { setEditingCategoryId(category.id); setEditingCategoryName(category.nombre); }} className="min-h-11 rounded-full bg-slate-800 px-3 py-1 text-xs">Editar</button><button onClick={() => { void handleDeleteCategory(category.id); }} className="min-h-11 rounded-full bg-rose-500/15 px-3 py-1 text-xs text-rose-300">Eliminar</button></div></div>)}</div>{editingCategoryId ? <div className="flex gap-2"><input value={editingCategoryName} onChange={(e) => setEditingCategoryName(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" /><button onClick={() => { void handleUpdateCategory(editingCategoryId, editingCategoryName); }} className="theme-button min-h-11 px-4 py-3 text-sm">Guardar</button></div> : null}</div> },
+              { key: 'configuracion', title: '⚙️ Configuración de tienda', icon: Landmark, content: <div className="grid gap-3 md:grid-cols-2"><div className="space-y-3"><label className="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm"><span className="mb-2 block text-slate-400">Logo del comercio</span><input type="file" accept="image/*" onChange={(e) => void handleUpload('logo_url', e.target.files?.[0] || null)} className="w-full text-slate-300" />{uploadingField === 'logo_url' ? <div className="mt-2 flex items-center gap-2 text-cyan-400"><Loader2 className="h-4 w-4 animate-spin" />Subiendo imagen...</div> : null}{config.logo_url ? <img src={config.logo_url} alt="Preview logo" className="mt-3 h-20 w-full rounded-2xl object-cover" /> : null}</label><label className="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm"><span className="mb-2 block text-slate-400">Portada</span><input type="file" accept="image/*" onChange={(e) => void handleUpload('portada_url', e.target.files?.[0] || null)} className="w-full text-slate-300" />{uploadingField === 'portada_url' ? <div className="mt-2 flex items-center gap-2 text-cyan-400"><Loader2 className="h-4 w-4 animate-spin" />Subiendo imagen...</div> : null}{config.portada_url ? <img src={config.portada_url} alt="Preview portada" className="mt-3 h-24 w-full rounded-2xl object-cover" /> : null}</label></div><div className="space-y-3"><input value={config.banco || ''} onChange={(e) => setConfig({ ...config, banco: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Banco" /><input value={config.titular_nombre || ''} onChange={(e) => setConfig({ ...config, titular_nombre: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Titular" /><input value={config.titular_cuit || ''} onChange={(e) => setConfig({ ...config, titular_cuit: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="CUIT / CUIL" /><input value={config.alias || ''} onChange={(e) => setConfig({ ...config, alias: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Alias" /><input value={config.cbu_cvu || ''} onChange={(e) => setConfig({ ...config, cbu_cvu: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="CBU / CVU" /><button onClick={() => void handleSaveBankConfig()} className="theme-button flex min-h-11 items-center justify-center gap-2 px-4 py-3 text-sm">{savingConfigSection === 'bank' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Cambios'}</button></div></div> },
             ].map((section) => {
               const Icon = section.icon;
               const isOpen = expanded[section.key];
               const iconTone = section.key === 'productos'
                 ? 'text-violet-300'
                 : section.key === 'comercio'
-                  ? 'text-cyan-300'
+                  ? 'text-sky-300'
                   : section.key === 'local'
                     ? 'text-sky-300'
                     : section.key === 'puntos'
-                      ? 'text-amber-300'
+                      ? 'text-sky-300'
                       : section.key === 'categorias'
-                        ? 'text-orange-300'
+                        ? 'text-cyan-300'
                         : 'text-blue-300';
               return (
-                <div key={section.key} data-carousel-slide className="min-w-0 flex-[0_0_100%] snap-start md:w-full md:flex-none">
+                <div key={section.key} id={section.key === 'productos' ? 'admin-products' : section.key === 'local' ? 'admin-settings' : undefined} data-carousel-slide data-admin-section={section.key} className="min-w-0 flex-[0_0_100%] snap-start md:w-full md:flex-none">
                   <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70 shadow-sm sm:rounded-[24px]">
                     <button onClick={() => toggleSection(section.key)} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left text-white sm:py-4">
                       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold leading-snug"><Icon className={`h-4 w-4 shrink-0 ${iconTone}`} /><span className="break-words">{section.title}</span></span>
@@ -1962,7 +2183,7 @@ export default function AdminPanel() {
               })}
           </div>
           </div>
-          <nav aria-label="Navegar secciones del panel" className="mt-1 flex justify-center md:hidden">
+          <nav aria-label="Navegar secciones del panel" className="hidden">
             {['Flujo de pedidos', 'Productos', 'Información del comercio', 'Configuración del local', 'Club de puntos', 'Categorías', 'Configuración de tienda'].map((label, index) => (
               <button
                 key={label}
@@ -1979,8 +2200,9 @@ export default function AdminPanel() {
               </button>
             ))}
           </nav>
+          </div>
 
-          <div className="mt-5 flex flex-col items-stretch gap-3 sm:mt-6 sm:flex-row sm:items-end sm:justify-end">
+          <div className="mt-5 hidden flex-col items-stretch gap-3 sm:mt-6 sm:flex-row sm:items-end sm:justify-end md:flex">
             <div className="flex w-full max-w-xs flex-col items-center justify-center rounded-xl border border-gray-700/50 bg-gray-800/40 p-5 text-center backdrop-blur-sm sm:mt-4">
               <h3 className="text-sm font-semibold text-gray-200 mb-1">QR de tu Tienda</h3>
               <p className="text-[11px] text-gray-400 mb-4 font-normal">Pon este código en tus mesas o folletos para que los clientes hagan sus pedidos.</p>
@@ -1991,7 +2213,7 @@ export default function AdminPanel() {
                 {urlTienda}
               </span>
             </div>
-            <button onClick={() => void handleSaveBrandingConfig()} className="min-h-11 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar cambios globales</button>
+            <button onClick={() => void handleSaveBrandingConfig()} className="theme-button min-h-11 px-4 py-3 text-sm">Guardar cambios globales</button>
           </div>
         </div>
       </div>
@@ -2000,5 +2222,5 @@ export default function AdminPanel() {
 }
 
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(value);
+  return `$ ${new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}`;
 }

@@ -42,7 +42,7 @@ export default function OrderCard({
     if (minutes < 20) {
       return {
         label: `${minutes}m`,
-        className: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
+        className: 'border-blue-500/40 bg-blue-500/10 text-blue-700',
       };
     }
 
@@ -86,7 +86,7 @@ export default function OrderCard({
             </a>
           </div>
           <p className="text-xs text-slate-300">📍 {order.cliente_direccion || 'Retiro'}{order.entre_calles ? ` (Entre Calles: ${order.entre_calles})` : ''}</p>
-          {order.notas ? <p className="mt-1 inline-block rounded border border-amber-900/50 bg-amber-950/30 px-2 py-1 text-xs font-medium text-amber-400">📝 Nota: {order.notas}</p> : null}
+          {order.notas ? <p className="mt-1 inline-block rounded border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">📝 Nota: {order.notas}</p> : null}
           <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-900/70 p-2 text-[10px] text-slate-300">
             <span>Subtotal</span>
             <span className="text-right text-slate-200">{formatCurrency(order.subtotal)}</span>
@@ -103,7 +103,7 @@ export default function OrderCard({
               </>
             ) : null}
             <span className="font-semibold text-slate-100">Total</span>
-            <span className="text-right font-semibold text-amber-400">{formatCurrency(order.total)}</span>
+            <span className="text-right font-semibold text-blue-700">{formatCurrency(order.total)}</span>
             {order.metodo_pago === 'efectivo' && order.paga_con ? (
               <>
                 <span>Cambio</span>
@@ -152,7 +152,7 @@ export default function OrderCard({
                     <p className="text-sm font-semibold leading-tight text-white">{name}</p>
                     {description ? <p className="mt-0.5 text-xs font-normal text-gray-400">{description}</p> : null}
                     {notes ? (
-                      <div className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200">
+                      <div className="mt-1 inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700">
                         <span>⚠️</span>
                         <span>{notes}</span>
                       </div>
@@ -193,7 +193,7 @@ export default function OrderCard({
                       driver.estado === 'disponible'
                         ? 'bg-emerald-400'
                         : driver.estado === 'ocupado'
-                        ? 'bg-amber-400'
+                        ? 'bg-rose-400'
                         : 'bg-rose-400';
                     const baseClasses =
                       'inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition';
@@ -230,7 +230,7 @@ export default function OrderCard({
                         void onAssignDriver(order, firstAvailable.id);
                       }
                     }}
-                    className="inline-flex items-center gap-2 rounded-full bg-yellow-600 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-yellow-500"
+                    className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
                   >
                     ⚡ Auto
                   </button>

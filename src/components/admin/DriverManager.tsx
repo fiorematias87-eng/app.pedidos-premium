@@ -178,7 +178,7 @@ export default function DriverManager({
                       <button
                         onClick={() => void handleUpdateDriver(driver.id)}
                         disabled={loading}
-                        className="flex-1 rounded-lg bg-amber-400 px-2 py-1 text-xs font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+                        className="theme-button flex-1 rounded-lg px-2 py-1 text-xs disabled:opacity-50"
                       >
                         {loading ? <Loader2 className="inline h-2 w-2 animate-spin" /> : 'Guardar'}
                       </button>
@@ -204,7 +204,7 @@ export default function DriverManager({
                         ? 'border-cyan-600 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20'
                         : driver.estado === 'inactivo'
                           ? 'border-slate-700 bg-slate-800/50 text-slate-400 hover:bg-slate-800'
-                          : 'border-amber-600 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+                          : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
                     }`}
                   >
                     <span>🛵 {driver.nombre}</span>

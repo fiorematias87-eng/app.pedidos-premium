@@ -54,7 +54,7 @@ export default function KanbanOrders({
     if (minutes < 20) {
       return {
         label: `${minutes}m`,
-        className: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
+        className: 'border-sky-500/40 bg-sky-500/15 text-sky-200',
       };
     }
 
@@ -70,13 +70,13 @@ export default function KanbanOrders({
         key: 'nuevos',
         label: '📥 Nuevos',
         filter: (order) => order.estado === 'pendiente',
-        badgeClass: 'bg-amber-500/15 text-amber-300',
+        badgeClass: 'status-pending',
       },
       {
         key: 'cocina',
         label: '🍳 En Cocina',
         filter: (order) => order.estado === 'en_preparacion',
-        badgeClass: 'bg-orange-500/15 text-orange-300',
+        badgeClass: 'status-preparing',
       },
       {
         key: 'camino',
@@ -132,13 +132,13 @@ export default function KanbanOrders({
             const count = orders.filter(tab.filter).length;
             const isActive = tab.key === activeTab;
             const activeTone = tab.key === 'nuevos'
-              ? 'bg-amber-400 text-slate-950'
+              ? 'bg-blue-600 text-white'
               : tab.key === 'cocina'
-                ? 'bg-cyan-400 text-slate-950'
+                ? 'status-preparing'
                 : tab.key === 'camino'
                   ? 'bg-sky-400 text-slate-950'
                   : tab.key === 'completados'
-                    ? 'bg-emerald-400 text-slate-950'
+                    ? 'status-ready'
                     : 'bg-violet-400 text-slate-950';
             return (
               <button
@@ -222,21 +222,21 @@ export default function KanbanOrders({
                       ? 'Cancelado'
                       : 'Entregado';
               const statusTone = statusValue === 'pendiente'
-                ? 'border-slate-800 bg-amber-500/5 border-t-amber-400'
+                ? 'border-slate-800 status-pending border-t-blue-600'
                 : statusValue === 'en_preparacion'
-                  ? 'border-slate-800 bg-cyan-500/5 border-t-cyan-400'
+                  ? 'border-slate-800 status-preparing'
                   : statusValue === 'cancelado'
-                    ? 'border-slate-800 bg-rose-500/5 border-t-rose-400'
+                    ? 'border-slate-800 status-cancelled border-t-rose-400'
                     : statusValue === 'en_camino'
                       ? 'border-slate-800 bg-sky-500/5 border-t-sky-400'
-                      : 'border-slate-800 bg-emerald-500/5 border-t-emerald-400';
+                      : 'border-slate-800 status-ready border-t-emerald-400';
               const statusBadgeTone = statusValue === 'pendiente'
-                ? 'border-amber-400/30 bg-amber-400/10 text-amber-200'
+                ? 'status-pending'
                 : statusValue === 'en_preparacion'
-                  ? 'border-cyan-400/30 bg-cyan-400/10 text-cyan-200'
+                  ? 'status-preparing'
                   : statusValue === 'cancelado'
-                    ? 'border-rose-400/30 bg-rose-400/10 text-rose-200'
-                    : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200';
+                    ? 'status-cancelled'
+                    : 'status-ready';
               const primaryAction = isPending
                 ? { label: 'Pasar a Cocina', run: () => handleAdvanceStatus(order, 'en_preparacion') }
                 : isInKitchen
@@ -280,7 +280,7 @@ export default function KanbanOrders({
                     <span className="pb-1 text-xs text-slate-400">{order.items?.length || 0} productos</span>
                   </div>
 
-                  {order.notas ? <p className="mt-3 max-w-full whitespace-normal break-words rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200">📝 {order.notas}</p> : null}
+                  {order.notas ? <p className="mt-3 max-w-full whitespace-normal break-words rounded-xl border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-xs font-medium text-sky-200">📝 {order.notas}</p> : null}
 
                   <div className="mt-3">
                     <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Detalle del pedido</p>
@@ -312,7 +312,7 @@ export default function KanbanOrders({
                                 <span className="shrink-0 text-sm font-semibold text-emerald-300">- {formatCurrency(itemTotal)}</span>
                               </div>
                               {description ? <p className="mt-1 whitespace-normal break-words text-xs leading-relaxed text-slate-300">{description}</p> : null}
-                              {notes ? <p className="mt-1 whitespace-normal break-words text-[11px] font-medium text-amber-200">Nota: {notes}</p> : null}
+                              {notes ? <p className="mt-1 whitespace-normal break-words text-[11px] font-medium text-sky-200">Nota: {notes}</p> : null}
                             </div>
                           </div>
                         );
