@@ -488,30 +488,30 @@ export default function HomeCliente() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#020617] text-slate-100">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-400/30 border-t-cyan-400" aria-label="Cargando tienda" />
+      <div className="flex min-h-screen items-center justify-center bg-[#0f172a] text-slate-100">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#d4af37]/30 border-t-[#d4af37]" aria-label="Cargando tienda" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#020617] text-slate-100">
+    <div className="min-h-screen overflow-x-hidden bg-[#0f172a] text-slate-100">
       <div className="mx-auto flex min-h-screen w-full max-w-6xl min-w-0 flex-col px-3 py-3 sm:px-6 lg:items-center lg:justify-center lg:py-8">
-        <div className="w-full max-w-5xl overflow-hidden rounded-[32px] border border-cyan-950/70 bg-[#07111f] shadow-[0_0_0_1px_rgba(34,211,238,0.08),0_30px_80px_rgba(2,6,23,0.7)] lg:min-h-[900px]">
+        <div className="w-full max-w-5xl overflow-hidden rounded-[32px] border border-[#d4af37]/15 bg-[#111827] shadow-[0_0_0_1px_rgba(212,175,55,0.04),0_30px_80px_rgba(2,6,23,0.7)] lg:min-h-[900px]">
           <div className="relative">
-            {config?.portada_url ? <img src={config.portada_url} alt="Portada" className="h-56 w-full object-cover" /> : <div className="h-56 w-full bg-gradient-to-br from-cyan-600/40 via-slate-900 to-amber-500/20" />}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#07111f] via-transparent to-transparent" />
-            <div className="absolute left-1/2 top-[140px] flex h-24 w-24 -translate-x-1/2 items-center justify-center rounded-full border-4 border-cyan-400/70 bg-slate-900 shadow-lg shadow-cyan-500/20">
-              {config?.logo_url ? <img src={config.logo_url} alt="Logo" className="h-full w-full rounded-full object-cover" /> : <div className="text-3xl font-semibold text-cyan-300">LF</div>}
+            {config?.portada_url ? <img src={config.portada_url} alt="Portada" className="h-56 w-full object-cover" /> : <div className="h-56 w-full bg-gradient-to-br from-[#d4af37]/20 via-slate-900 to-[#f59e0b]/10" />}
+            <div className="absolute inset-0 bg-gradient-to-t from-[#111827] via-transparent to-transparent" />
+            <div className="absolute left-1/2 top-[140px] flex h-24 w-24 -translate-x-1/2 items-center justify-center rounded-full border-2 border-[#d4af37]/80 bg-[#111827] shadow-lg shadow-[#d4af37]/15">
+              {config?.logo_url ? <img src={config.logo_url} alt="Logo" className="h-full w-full rounded-full object-cover" /> : <div className="text-3xl font-semibold text-[#d4af37]">LF</div>}
             </div>
           </div>
 
           <div className="min-w-0 px-4 pb-24 pt-14 sm:px-6">
             <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.39fr)]">
               <section className="min-w-0 space-y-6">
-                <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-6 shadow-sm shadow-slate-950/20">
+                <div className="rounded-[32px] border border-[#d4af37]/15 bg-slate-800/90 p-6 shadow-sm shadow-slate-950/20">
                   <div className="flex min-w-0 flex-col items-center gap-4 text-center md:items-start md:text-left">
-                    <div className="flex items-center gap-2 text-amber-400">
+                    <div className="flex items-center gap-2 text-[#d4af37]">
                       {Array.from({ length: 5 }).map((_, index) => <Star key={index} className="h-4 w-4 fill-current" />)}
                     </div>
                     <div className="w-full min-w-0">
@@ -519,8 +519,8 @@ export default function HomeCliente() {
                       <p className="mt-2 text-sm text-slate-400 sm:text-base">{config?.subtitulo || config?.descripcion || 'Rotisería y Comidas'}</p>
                       {config?.descripcion ? <p className="text-sm text-gray-300 mt-2 max-w-xl leading-relaxed">{config.descripcion}</p> : null}
                     </div>
-                    <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-cyan-900/70 bg-slate-800/80 px-4 py-3 text-sm text-slate-300">
-                      <MapPin className="h-4 w-4 shrink-0 text-cyan-400" />
+                    <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#d4af37]/20 bg-slate-900/80 px-4 py-3 text-sm text-slate-300">
+                      <MapPin className="h-4 w-4 shrink-0 text-[#d4af37]" />
                       <span className="min-w-0 break-words">{config?.direccion || 'Río Dulce 657, Florencio Varela'}</span>
                     </div>
                     <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
@@ -532,16 +532,16 @@ export default function HomeCliente() {
                 </div>
 
                 {clubActivo ? (
-                  <div className="min-w-0 rounded-[28px] border border-amber-400/30 bg-gradient-to-br from-amber-400/20 via-slate-900 to-cyan-500/10 p-5 shadow-lg shadow-amber-950/20">
-                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-amber-300">Club de Premios</p>
+                  <div className="min-w-0 rounded-[28px] border border-[#d4af37]/25 bg-gradient-to-br from-[#d4af37]/10 via-slate-900 to-slate-800 p-5 shadow-lg shadow-[#d4af37]/5">
+                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#d4af37]">Club de Premios</p>
                     <p className="mt-2 break-words text-base font-semibold leading-7 text-white">
-                      🔥 ¡Club de Premios! Sumá puntos con tu compra. ¡Tenés <span className="text-amber-300">{misPuntos}</span> puntos! Canjeá <span className="text-amber-300">{puntosRequeridos}</span> puntos por un <span className="text-cyan-300">{productoPremio?.nombre}</span> Gratis
+                      🔥 ¡Club de Premios! Sumá puntos con tu compra. ¡Tenés <span className="text-[#d4af37]">{misPuntos}</span> puntos! Canjeá <span className="text-[#d4af37]">{puntosRequeridos}</span> puntos por un <span className="text-[#d4af37]">{productoPremio?.nombre}</span> Gratis
                     </p>
                   </div>
                 ) : null}
 
-                <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-4 shadow-sm shadow-slate-950/10">
-                  <label className="flex min-w-0 items-center gap-3 rounded-full border border-slate-700 bg-[#030712] px-4 py-3">
+                <div className="rounded-[32px] border border-[#d4af37]/15 bg-slate-800/90 p-4 shadow-sm shadow-slate-950/10">
+                  <label className="flex min-w-0 items-center gap-3 rounded-full border border-slate-600/80 bg-[#111827] px-4 py-3">
                     <Search className="h-5 w-5 text-slate-400" />
                     <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar producto por nombre..." className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500" />
                   </label>
@@ -570,18 +570,18 @@ export default function HomeCliente() {
                     className="-mx-4 mt-4 flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain px-0 pb-2 scroll-smooth sm:-mx-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:snap-none"
                     style={{ scrollbarWidth: 'none' }}
                   >
-                    <span aria-hidden="true" className="flex-[0_0_calc(11%_-_0.5rem)] md:hidden" />
+                    <span aria-hidden="true" className="flex-[0_0_calc(50%_-_4.5rem)] md:hidden" />
                     {categoryOptions.map((category, index) => (
                       <button
                         key={category.id}
                         data-category-slide
                         onClick={() => scrollToCategory(index)}
-                        className={`min-h-11 flex-[0_0_78%] snap-center rounded-2xl px-4 py-2 text-left text-sm font-semibold transition-[background-color,color,box-shadow,transform] duration-300 ease-out md:flex-none md:rounded-full md:text-center ${selectedCategory === category.id ? 'scale-[1.03] bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20' : 'scale-[0.97] border border-slate-700 bg-slate-800 text-slate-300 hover:border-cyan-500/50'}`}
+                        className={`min-h-9 flex-[0_0_8rem] snap-center rounded-full px-3 py-2 text-center text-xs font-semibold transition-[background-color,color,box-shadow,transform] duration-300 ease-out md:flex-none ${selectedCategory === category.id ? 'scale-[1.04] bg-[#d4af37] text-slate-950 shadow-lg shadow-[#d4af37]/20' : 'scale-[0.97] border border-slate-600 bg-slate-900 text-slate-300 hover:border-[#d4af37]/50'}`}
                       >
                         {category.nombre}
                       </button>
                     ))}
-                    <span aria-hidden="true" className="flex-[0_0_calc(11%_-_0.5rem)] md:hidden" />
+                    <span aria-hidden="true" className="flex-[0_0_calc(50%_-_4.5rem)] md:hidden" />
                   </div>
                   {categoryOptions.length > 1 ? (
                     <nav aria-label="Indicadores de categorías" className="mt-1 flex justify-center gap-1 md:hidden">
@@ -594,17 +594,17 @@ export default function HomeCliente() {
                           onClick={() => scrollToCategory(index)}
                           className="flex h-8 min-w-5 items-center justify-center"
                         >
-                          <span className={`h-1.5 rounded-full transition-all duration-300 ${activeCategoryIndex === index ? 'w-5 bg-cyan-300' : 'w-1.5 bg-slate-600'}`} />
+                          <span className={`h-1.5 rounded-full transition-all duration-300 ${activeCategoryIndex === index ? 'w-5 bg-[#d4af37]' : 'w-1.5 bg-slate-600'}`} />
                         </button>
                       ))}
                     </nav>
                   ) : null}
                 </div>
 
-                <div className="rounded-[32px] border border-slate-800 bg-[#0b1220] p-4 shadow-sm shadow-slate-950/10">
+                <div className="rounded-[32px] border border-[#d4af37]/15 bg-[#111827] p-4 shadow-sm shadow-slate-950/10">
 <div className="mb-4">
                       <div>
-                        <p className="text-sm uppercase tracking-[0.3em] text-cyan-400">Menú</p>
+                        <p className="text-sm uppercase tracking-[0.3em] text-[#d4af37]">Menú</p>
                         <h2 className="mt-2 text-2xl font-semibold text-white">Elige tus favoritos</h2>
                       </div>
                   </div>
@@ -615,40 +615,36 @@ export default function HomeCliente() {
                       initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.22, ease: 'easeOut' }}
-                      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                      transition={{ duration: 0.28, ease: 'easeOut' }}
+                      className="grid grid-cols-2 gap-3 sm:gap-4"
                     >
                       {(filteredProducts || []).map((producto) => (
-                        <article key={producto.id} className="group overflow-hidden rounded-[28px] border border-slate-800 bg-slate-950 p-4 transition hover:-translate-y-0.5 hover:border-cyan-500/60">
-                          <div className="relative overflow-hidden rounded-3xl bg-slate-900">
+                        <motion.article key={producto.id} whileTap={{ scale: 0.97 }} className="group overflow-hidden rounded-2xl border border-[#d4af37]/15 bg-slate-800/80 p-2 shadow-lg shadow-black/15 transition-colors hover:border-[#d4af37]/35 sm:p-3">
+                          <div className="relative overflow-hidden rounded-xl bg-slate-900">
                             {producto.imagen_url ? (
                               <img
                                 src={producto.imagen_url}
                                 alt={producto.nombre}
-                                className="h-40 w-full object-cover"
+                                className="h-40 w-full object-cover sm:h-44"
                                 onError={(e) => {
                                   e.currentTarget.onerror = null;
                                   e.currentTarget.src = 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27400%27 height=%27250%27%3E%3Crect width=%27400%27 height=%27250%27 fill=%27%23222%27/%3E%3Ctext x=%2750%25%27 y=%2750%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 font-size=%2720%27 fill=%27%23aaa%27%3ESin imagen%3C/text%3E%3C/svg%3E';
                                 }}
                               />
                             ) : (
-                              <div className="flex h-40 w-full items-center justify-center bg-slate-800 text-sm text-slate-500">Sin imagen</div>
+                              <div className="flex h-40 w-full items-center justify-center bg-slate-900 text-sm text-slate-500 sm:h-44">Sin imagen</div>
                             )}
-                            <span className="absolute left-4 top-4 rounded-full bg-amber-400 px-3 py-1 text-sm font-semibold text-slate-950 shadow-sm shadow-amber-500/30">{formatCurrency(producto.precio)}</span>
-                          </div>
-                          <div className="mt-4 flex flex-col gap-2">
-                            <div>
-                              <h3 className="text-lg font-semibold text-white">{producto.nombre}</h3>
-                              <p className="mt-1 text-sm text-slate-400">{producto.descripcion}</p>
-                            </div>
-                            <div className="mt-3 flex items-center justify-between gap-3">
-                              <span className="rounded-full bg-slate-800 px-3 py-2 text-xs uppercase tracking-[0.18em] text-slate-400">{categories.find((cat) => cat.id === producto.categoria_id)?.nombre || 'General'}</span>
-                              <button onClick={() => addToCart(producto)} disabled={isStoreClosed} aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`} className="ml-auto flex h-12 w-12 items-center justify-center rounded-3xl bg-amber-400 text-2xl font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70 sm:h-14 sm:w-14">
+                            <span className="absolute bottom-2 left-2 rounded-full border border-[#d4af37]/50 bg-[#d4af37] px-2.5 py-1 text-xs font-bold text-slate-950 shadow-md shadow-black/20 sm:bottom-3 sm:left-3 sm:px-3 sm:text-sm">{formatCurrency(producto.precio)}</span>
+                            <button onClick={() => addToCart(producto)} disabled={isStoreClosed} aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`} className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full border border-[#f5df8e]/60 bg-[#d4af37] text-2xl font-semibold text-slate-950 shadow-lg shadow-black/30 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70 sm:bottom-3 sm:right-3">
                                 +
                               </button>
-                            </div>
                           </div>
-                        </article>
+                          <div className="px-1 pb-1 pt-3">
+                            <h3 className="line-clamp-2 text-sm font-bold leading-snug text-white sm:text-base">{producto.nombre}</h3>
+                            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-300 sm:text-sm">{producto.descripcion}</p>
+                            <span className="mt-2 inline-flex max-w-full rounded-full border border-slate-600/70 bg-slate-900 px-2 py-1 text-[10px] uppercase tracking-wider text-slate-300 sm:text-xs">{categories.find((cat) => cat.id === producto.categoria_id)?.nombre || 'General'}</span>
+                          </div>
+                        </motion.article>
                       ))}
                     </motion.div>
                   </AnimatePresence>
@@ -657,39 +653,39 @@ export default function HomeCliente() {
 
               <aside className="hidden xl:block">
                 <div className="sticky top-6 space-y-4">
-                  <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-5 shadow-sm shadow-slate-950/10">
-                    <p className="text-sm uppercase tracking-[0.3em] text-cyan-400">Pedido en vivo</p>
+                  <div className="rounded-[32px] border border-[#d4af37]/15 bg-slate-800/90 p-5 shadow-sm shadow-slate-950/10">
+                    <p className="text-sm uppercase tracking-[0.3em] text-[#d4af37]">Pedido en vivo</p>
                     <h2 className="mt-3 text-xl font-semibold text-white">Carrito</h2>
                     <div className="mt-4 space-y-3">
                       {(cart || []).length ? (cart || []).map((item) => (
-                        <div key={item.id} className="rounded-3xl border border-slate-800 bg-slate-950/80 p-4">
+                        <div key={item.id} className="rounded-3xl border border-slate-700/80 bg-slate-900 p-4">
                           <div className="flex items-start justify-between gap-3">
                             <div>
                               <p className="font-semibold text-white">{item.nombre}</p>
                               <p className="mt-1 text-sm text-slate-400">{item.cantidad} × {formatCurrency(item.precio)}</p>
                             </div>
                             <div className="flex flex-col items-end gap-2">
-                              <button onClick={() => updateQuantity(item.id, -1)} className="h-11 w-11 rounded-3xl bg-slate-800 text-lg font-semibold text-slate-200">−</button>
-                              <button onClick={() => updateQuantity(item.id, 1)} className="h-11 w-11 rounded-3xl bg-slate-800 text-lg font-semibold text-slate-200">+</button>
+                              <button onClick={() => updateQuantity(item.id, -1)} className="h-11 w-11 rounded-3xl border border-[#d4af37]/20 bg-slate-800 text-lg font-semibold text-[#d4af37]">−</button>
+                              <button onClick={() => updateQuantity(item.id, 1)} className="h-11 w-11 rounded-3xl border border-[#d4af37]/20 bg-slate-800 text-lg font-semibold text-[#d4af37]">+</button>
                             </div>
                           </div>
                         </div>
-                      )) : <div className="rounded-3xl border border-dashed border-slate-700 bg-slate-950/70 p-4 text-sm text-slate-400">Tu carrito está vacío. Agrega productos para comenzar.</div>}
+                      )) : <div className="rounded-3xl border border-dashed border-slate-700 bg-slate-900/70 p-4 text-sm text-slate-400">Tu carrito está vacío. Agrega productos para comenzar.</div>}
                     </div>
                   </div>
 
-                  <div className="rounded-[32px] border border-slate-800 bg-slate-900/90 p-5 shadow-sm shadow-slate-950/10">
+                  <div className="rounded-[32px] border border-[#d4af37]/15 bg-slate-800/90 p-5 shadow-sm shadow-slate-950/10">
                     {clubActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
-                      <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="mb-4 w-full rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:from-amber-300 hover:to-orange-300 disabled:cursor-not-allowed disabled:opacity-60">
+                      <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="mb-4 w-full rounded-3xl border border-[#f5df8e]/50 bg-gradient-to-r from-[#d4af37] to-[#f59e0b] px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-[#d4af37]/15 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
                         [ Agregar Premio Gratis al Pedido ]
                       </button>
                     ) : null}
                     <div className="space-y-3">
                       <div className="flex items-center justify-between text-sm text-slate-400"><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
                       <div className="flex items-center justify-between text-sm text-slate-400"><span>Envío</span><span>{formatCurrency(envio)}</span></div>
-                      <div className="rounded-3xl border border-slate-800 bg-slate-950/80 p-4 text-base font-semibold text-white"><span>Total</span><span>{formatCurrency(total)}</span></div>
+                      <div className="rounded-3xl border border-[#d4af37]/20 bg-slate-900 p-4 text-base font-semibold text-white"><span>Total</span><span>{formatCurrency(total)}</span></div>
                     </div>
-                    <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mt-4 w-full rounded-3xl bg-amber-400 px-4 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-amber-500/20 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:shadow-none">Ver checkout</button>
+                    <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mt-4 w-full rounded-3xl bg-[#d4af37] px-4 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-[#d4af37]/15 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:shadow-none">Ver checkout</button>
                   </div>
                 </div>
               </aside>
@@ -698,31 +694,31 @@ export default function HomeCliente() {
 
           {cart.length > 0 ? (
             <div className="fixed bottom-16 left-0 right-0 z-30 px-4 pb-2 sm:px-6">
-              <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mx-auto flex w-full max-w-5xl items-center justify-between rounded-3xl border border-cyan-500/30 bg-[#0f172a]/95 px-4 py-3 text-sm text-slate-100 shadow-[0_0_0_1px_rgba(56,189,248,0.12)] backdrop-blur disabled:cursor-not-allowed disabled:opacity-60">
+              <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mx-auto flex w-full max-w-5xl items-center justify-between rounded-3xl border border-[#d4af37]/35 bg-[#111827]/95 px-4 py-3 text-sm text-slate-100 shadow-[0_0_0_1px_rgba(212,175,55,0.08)] backdrop-blur disabled:cursor-not-allowed disabled:opacity-60">
                 <span>🛒 {cart.reduce((sum, item) => sum + item.cantidad, 0)} items</span>
                 <span>Total: {formatCurrency(total)}</span>
-                <span className="font-semibold text-cyan-300">👉 Ver mi pedido</span>
+                <span className="font-semibold text-[#d4af37]">👉 Ver mi pedido</span>
               </button>
             </div>
           ) : null}
-          <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-800 bg-[#050816]/95 backdrop-blur">
+          <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-[#d4af37]/15 bg-[#111827]/95 backdrop-blur">
             <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
-              <button className="flex flex-1 flex-col items-center gap-1 text-sm text-cyan-400"><Home className="h-5 w-5" />Menú</button>
+              <button className="flex flex-1 flex-col items-center gap-1 text-sm text-[#d4af37]"><Home className="h-5 w-5" />Menú</button>
               <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="flex flex-1 flex-col items-center gap-1 text-sm text-slate-300 disabled:cursor-not-allowed disabled:opacity-50">
                 <ShoppingBag className="h-5 w-5" />Carrito
-                {cart.length ? <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-semibold text-slate-950">{cart.reduce((sum, item) => sum + item.cantidad, 0)}</span> : null}
+                {cart.length ? <span className="rounded-full bg-[#d4af37] px-2 py-0.5 text-[10px] font-semibold text-slate-950">{cart.reduce((sum, item) => sum + item.cantidad, 0)}</span> : null}
               </button>
             </div>
           </div>
 
           {isCartOpen ? (
             <div className="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm" onClick={() => setIsCartOpen(false)}>
-              <div className="absolute inset-x-0 bottom-0 rounded-t-[28px] border border-slate-800 bg-slate-900 p-6 shadow-2xl sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[28px]" onClick={(event) => event.stopPropagation()}>
-                <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl p-6 max-h-[85vh] overflow-y-auto custom-scrollbar flex flex-col justify-between space-y-4 shadow-2xl touch-pan-y">
+              <div className="absolute inset-x-0 bottom-0 rounded-t-[28px] border border-[#d4af37]/20 bg-[#111827] p-6 shadow-2xl sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[28px]" onClick={(event) => event.stopPropagation()}>
+                <div className="w-full max-w-lg rounded-2xl border border-[#d4af37]/15 bg-slate-800/80 p-6 max-h-[85vh] overflow-y-auto custom-scrollbar flex flex-col justify-between space-y-4 shadow-2xl touch-pan-y">
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-semibold text-cyan-300">Tu pedido</p>
+                        <p className="text-sm font-semibold text-[#d4af37]">Tu pedido</p>
                         <h2 className="text-xl font-semibold text-white">Resumen y checkout</h2>
                       </div>
                       <button onClick={() => setIsCartOpen(false)} className="rounded-full border border-slate-700 p-2 text-slate-300">
@@ -734,40 +730,40 @@ export default function HomeCliente() {
                       <div className="space-y-4">
                         <div className="space-y-3">
                           {(cart || []).map((item) => (
-                            <div key={item.id} className="flex items-center justify-between rounded-3xl border border-slate-800 bg-slate-900/70 px-4 py-4">
+                            <div key={item.id} className="flex items-center justify-between rounded-3xl border border-slate-700/80 bg-slate-900 px-4 py-4">
                               <div>
                                 <p className="font-semibold text-white">{item.nombre}</p>
                                 <p className="mt-1 text-sm text-slate-400">{item.cantidad} × {formatCurrency(item.precio)}</p>
                               </div>
                               <div className="flex items-center gap-2">
-                                <button onClick={() => updateQuantity(item.id, -1)} className="h-12 w-12 rounded-3xl bg-slate-800 text-2xl font-semibold text-slate-300">−</button>
+                                <button onClick={() => updateQuantity(item.id, -1)} className="h-12 w-12 rounded-3xl border border-[#d4af37]/20 bg-slate-800 text-2xl font-semibold text-[#d4af37]">−</button>
                                 <span className="min-w-[32px] text-center text-sm font-semibold text-white">{item.cantidad}</span>
-                                <button onClick={() => updateQuantity(item.id, 1)} className="h-12 w-12 rounded-3xl bg-slate-800 text-2xl font-semibold text-slate-300">+</button>
+                                <button onClick={() => updateQuantity(item.id, 1)} className="h-12 w-12 rounded-3xl border border-[#d4af37]/20 bg-slate-800 text-2xl font-semibold text-[#d4af37]">+</button>
                               </div>
                             </div>
                           ))}
                         </div>
 
                         {clubActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
-                          <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="w-full rounded-3xl border border-amber-300/40 bg-gradient-to-r from-amber-400 to-orange-400 px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:from-amber-300 hover:to-orange-300 disabled:cursor-not-allowed disabled:opacity-60">
+                          <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="w-full rounded-3xl border border-[#f5df8e]/50 bg-gradient-to-r from-[#d4af37] to-[#f59e0b] px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-[#d4af37]/15 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
                             [ Agregar Premio Gratis al Pedido ]
                           </button>
                         ) : null}
 
-                        <div className="rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
+                        <div className="rounded-3xl border border-[#d4af37]/15 bg-slate-900/70 p-4">
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <button onClick={() => setDeliveryMethod('delivery')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${deliveryMethod === 'delivery' ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                            <button onClick={() => setDeliveryMethod('delivery')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${deliveryMethod === 'delivery' ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
                               <Truck className="h-5 w-5" /> Delivery
                             </button>
-                            <button onClick={() => setDeliveryMethod('retiro')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${deliveryMethod === 'retiro' ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                            <button onClick={() => setDeliveryMethod('retiro')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${deliveryMethod === 'retiro' ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
                               <Store className="h-5 w-5" /> Retiro
                             </button>
                           </div>
                           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                            <button onClick={() => setPaymentMethod('efectivo')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${paymentMethod === 'efectivo' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                            <button onClick={() => setPaymentMethod('efectivo')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${paymentMethod === 'efectivo' ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
                               <Banknote className="h-5 w-5" /> Efectivo
                             </button>
-                            <button onClick={() => setPaymentMethod('transferencia')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${paymentMethod === 'transferencia' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                            <button onClick={() => setPaymentMethod('transferencia')} className={`flex w-full items-center justify-center gap-2 rounded-3xl px-4 py-4 text-sm ${paymentMethod === 'transferencia' ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
                               <CreditCard className="h-5 w-5" /> Transferencia
                             </button>
                           </div>
@@ -775,39 +771,39 @@ export default function HomeCliente() {
 
                         <form onSubmit={handleCheckout} className="space-y-4">
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <input value={cliente} onChange={(e) => setCliente(e.target.value)} className="rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm outline-none" placeholder="Tu nombre" />
-                            <input value={telefono} onChange={(e) => setTelefono(e.target.value)} className="rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm outline-none" placeholder="Teléfono" />
+                            <input value={cliente} onChange={(e) => setCliente(e.target.value)} className="rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#d4af37]/60" placeholder="Tu nombre" />
+                            <input value={telefono} onChange={(e) => setTelefono(e.target.value)} className="rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#d4af37]/60" placeholder="Teléfono" />
                           </div>
-                          {deliveryMethod === 'delivery' ? <input value={direccion} onChange={(e) => setDireccion(e.target.value)} className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm outline-none" placeholder="Dirección de entrega" /> : null}
+                          {deliveryMethod === 'delivery' ? <input value={direccion} onChange={(e) => setDireccion(e.target.value)} className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#d4af37]/60" placeholder="Dirección de entrega" /> : null}
                           {deliveryMethod === 'delivery' ? (
                             <input
                               value={entreCalles}
                               onChange={(e) => setEntreCalles(e.target.value)}
-                              className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm outline-none"
+                              className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#d4af37]/60"
                               placeholder="Entre calles / Referencia (Ej: Entre San Martín y Belgrano)"
                             />
                           ) : null}
-                          <textarea value={notas} onChange={(e) => setNotas(e.target.value)} className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm outline-none" placeholder="Notas del pedido" rows={4} />
+                          <textarea value={notas} onChange={(e) => setNotas(e.target.value)} className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#d4af37]/60" placeholder="Notas del pedido" rows={4} />
 
                           {paymentMethod === 'transferencia' ? (
-                            <div className="rounded-3xl border border-cyan-900/70 bg-cyan-500/10 p-4 text-sm text-cyan-100">
+                            <div className="rounded-3xl border border-[#d4af37]/25 bg-[#d4af37]/5 p-4 text-sm text-slate-200">
                               <p className="font-semibold">Datos para transferir</p>
                               <div className="mt-3 space-y-3">
                                 {config?.banco ? <div className="flex items-center justify-between rounded-2xl bg-slate-900/70 px-3 py-2"><span>Banco</span><span className="font-medium">{config.banco}</span></div> : null}
                                 {config?.titular_nombre ? <div className="flex items-center justify-between rounded-2xl bg-slate-900/70 px-3 py-2"><span>Titular</span><span className="font-medium">{config.titular_nombre}</span></div> : null}
-                                {config?.alias ? <div className="flex items-center justify-between rounded-2xl bg-slate-900/70 px-3 py-2"><span>Alias</span><div className="flex items-center gap-2"><span className="font-medium">{config.alias}</span><button type="button" onClick={() => void copyValue(config.alias || '', 'alias')} className="rounded-full border border-slate-700 p-1.5"><Copy className="h-3.5 w-3.5" /></button></div></div> : null}
-                                {config?.cbu_cvu ? <div className="flex items-center justify-between rounded-2xl bg-slate-900/70 px-3 py-2"><span>CBU / CVU</span><div className="flex items-center gap-2"><span className="font-medium">{config.cbu_cvu}</span><button type="button" onClick={() => void copyValue(config.cbu_cvu || '', 'cbu')} className="rounded-full border border-slate-700 p-1.5"><Copy className="h-3.5 w-3.5" /></button></div></div> : null}
+                                {config?.alias ? <div className="flex items-center justify-between rounded-2xl bg-slate-900/70 px-3 py-2"><span>Alias</span><div className="flex items-center gap-2"><span className="font-medium">{config.alias}</span><button type="button" onClick={() => void copyValue(config.alias || '', 'alias')} className="rounded-full border border-[#d4af37]/30 p-1.5 text-[#d4af37]"><Copy className="h-3.5 w-3.5" /></button></div></div> : null}
+                                {config?.cbu_cvu ? <div className="flex items-center justify-between rounded-2xl bg-slate-900/70 px-3 py-2"><span>CBU / CVU</span><div className="flex items-center gap-2"><span className="font-medium">{config.cbu_cvu}</span><button type="button" onClick={() => void copyValue(config.cbu_cvu || '', 'cbu')} className="rounded-full border border-[#d4af37]/30 p-1.5 text-[#d4af37]"><Copy className="h-3.5 w-3.5" /></button></div></div> : null}
                               </div>
                             </div>
                           ) : null}
 
-                          <div className="rounded-3xl border border-slate-800 bg-slate-950/70 p-4">
+                          <div className="rounded-3xl border border-[#d4af37]/15 bg-slate-900/70 p-4">
                             <div className="flex items-center justify-between text-sm text-slate-400"><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
                             <div className="mt-3 flex items-center justify-between text-sm text-slate-400"><span>Envío</span><span>{formatCurrency(envio)}</span></div>
-                            <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-3 text-base font-semibold text-white"><span>Total</span><span>{formatCurrency(total)}</span></div>
+                            <div className="mt-3 flex items-center justify-between border-t border-[#d4af37]/20 pt-3 text-base font-semibold text-white"><span>Total</span><span>{formatCurrency(total)}</span></div>
                           </div>
 
-                          <button type="button" disabled={submitting || isStoreClosed} onClick={() => void handleEnviarWhatsApp()} className="w-full rounded-3xl bg-amber-400 px-5 py-4 text-base font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-70">
+                          <button type="button" disabled={submitting || isStoreClosed} onClick={() => void handleEnviarWhatsApp()} className="w-full rounded-3xl bg-[#d4af37] px-5 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-[#d4af37]/10 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-70">
                             {submitting ? 'Procesando...' : isStoreClosed ? 'Local cerrado' : 'Enviar pedido por WhatsApp 📲'}
                           </button>
                         </form>
@@ -825,17 +821,17 @@ export default function HomeCliente() {
 
           {isStoreClosed ? (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="store-closed-title">
-              <div className="w-full max-w-md overflow-hidden rounded-[32px] border border-white/10 bg-white text-slate-900 shadow-2xl shadow-cyan-950/40">
-                <div className="relative flex h-28 items-center justify-center overflow-hidden bg-gradient-to-br from-cyan-500 via-blue-600 to-slate-900">
+              <div className="w-full max-w-md overflow-hidden rounded-[32px] border border-[#d4af37]/25 bg-[#111827] text-slate-100 shadow-2xl shadow-black/40">
+                <div className="relative flex h-28 items-center justify-center overflow-hidden bg-gradient-to-br from-[#d4af37] via-[#b8860b] to-slate-900">
                   <div className="absolute -right-8 -top-12 h-36 w-36 rounded-full border-[18px] border-white/10" />
                   <div className="absolute -bottom-16 -left-8 h-36 w-36 rounded-full border-[18px] border-white/10" />
                   <span className="relative text-5xl" aria-hidden="true">🌙</span>
                 </div>
                 <div className="p-6 text-center sm:p-8">
-                  <p className="text-xs font-bold uppercase tracking-[0.24em] text-cyan-600">Cocina en pausa</p>
-                  <h2 id="store-closed-title" className="mt-3 text-2xl font-bold text-slate-900">¡Hola!</h2>
-                  <p className="mt-3 text-base leading-7 text-slate-600">
-                    Local Cerrado. Nuestro horario de atención es de <strong className="font-bold text-slate-900">{config?.hora_apertura}</strong> a <strong className="font-bold text-slate-900">{config?.hora_cierre}</strong> hs. ¡Te esperamos!
+                  <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#d4af37]">Cocina en pausa</p>
+                  <h2 id="store-closed-title" className="mt-3 text-2xl font-bold text-white">¡Hola!</h2>
+                  <p className="mt-3 text-base leading-7 text-slate-300">
+                    Local Cerrado. Nuestro horario de atención es de <strong className="font-bold text-white">{config?.hora_apertura}</strong> a <strong className="font-bold text-white">{config?.hora_cierre}</strong> hs. ¡Te esperamos!
                   </p>
                 </div>
               </div>
