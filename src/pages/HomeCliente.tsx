@@ -613,7 +613,7 @@ export default function HomeCliente() {
                           setSelectedCategory((current) => current === closestCategory.id ? current : closestCategory.id);
                         }
                       }}
-                      className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-contain px-4 py-2 scroll-smooth"
+                      className="flex gap-5 overflow-x-auto px-5 py-2 scroll-smooth"
                       style={{ scrollbarWidth: 'none' }}
                     >
                       {categoryOptions.map((category, index) => (
@@ -621,7 +621,7 @@ export default function HomeCliente() {
                           key={category.id}
                           data-category-slide
                           onClick={() => scrollToCategory(index)}
-                          className={`min-h-9 flex-none snap-center whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors duration-300 ease-out ${selectedCategory === category.id ? 'border-[#d4af37] text-[#d4af37]' : 'border-transparent text-slate-300 hover:text-white'}`}
+                          className={`min-h-9 flex-none whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors duration-300 ease-out ${selectedCategory === category.id ? 'border-[#d4af37] text-[#d4af37]' : 'border-transparent text-slate-300 hover:text-white'}`}
                         >
                           {category.nombre}
                         </button>
