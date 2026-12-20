@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Banknote, Clock, Copy, CreditCard, Home, MapPin, Search, ShoppingBag, Star, Store, Truck, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -257,12 +258,14 @@ export default function HomeCliente() {
     const carousel = categoriesCarouselRef.current;
     const category = carousel?.querySelectorAll<HTMLElement>('[data-category-slide]')[index];
     if (!carousel || !category) return;
-    const categoryLeft = category.getBoundingClientRect().left - carousel.getBoundingClientRect().left + carousel.scrollLeft;
+    const categoryRect = category.getBoundingClientRect();
+    const carouselRect = carousel.getBoundingClientRect();
+    const categoryLeft = categoryRect.left - carouselRect.left + carousel.scrollLeft;
     setActiveCategoryIndex(index);
     setSelectedCategory(categoryOptions[index].id);
     if (window.matchMedia('(max-width: 767px)').matches) {
       carousel.scrollTo({
-        left: categoryLeft - (carousel.clientWidth - category.offsetWidth) / 2,
+        left: categoryLeft - (carousel.clientWidth - categoryRect.width) / 2,
         behavior: 'smooth',
       });
     }
@@ -548,29 +551,37 @@ export default function HomeCliente() {
                       const carousel = event.currentTarget;
                       const slides = Array.from(carousel.querySelectorAll<HTMLElement>('[data-category-slide]'));
                       const viewportCenter = carousel.scrollLeft + carousel.clientWidth / 2;
+                      const carouselRect = carousel.getBoundingClientRect();
                       const closest = slides.reduce(
                         (nearest, slide, index) => {
-                          const slideCenter = carousel.scrollLeft + slide.getBoundingClientRect().left - carousel.getBoundingClientRect().left + slide.offsetWidth / 2;
+                          const slideRect = slide.getBoundingClientRect();
+                          const slideCenter = carousel.scrollLeft + slideRect.left - carouselRect.left + slideRect.width / 2;
                           const distance = Math.abs(slideCenter - viewportCenter);
                           return distance < nearest.distance ? { index, distance } : nearest;
                         },
                         { index: 0, distance: Number.POSITIVE_INFINITY }
                       );
-                      setActiveCategoryIndex(closest.index);
+                      const closestCategory = categoryOptions[closest.index];
+                      setActiveCategoryIndex((current) => current === closest.index ? current : closest.index);
+                      if (closestCategory) {
+                        setSelectedCategory((current) => current === closestCategory.id ? current : closestCategory.id);
+                      }
                     }}
-                    className="-mx-4 mt-4 flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain px-4 pb-2 scroll-smooth sm:-mx-6 sm:px-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+                    className="-mx-4 mt-4 flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain px-0 pb-2 scroll-smooth sm:-mx-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:snap-none"
                     style={{ scrollbarWidth: 'none' }}
                   >
+                    <span aria-hidden="true" className="flex-[0_0_calc(11%_-_0.5rem)] md:hidden" />
                     {categoryOptions.map((category, index) => (
                       <button
                         key={category.id}
                         data-category-slide
                         onClick={() => scrollToCategory(index)}
-                        className={`min-h-11 flex-[0_0_78%] snap-center rounded-2xl px-4 py-2 text-left text-sm font-semibold transition-colors md:flex-none md:rounded-full md:text-center ${selectedCategory === category.id ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-950/30' : 'border border-slate-700 bg-slate-800 text-slate-300 hover:border-cyan-500/50'}`}
+                        className={`min-h-11 flex-[0_0_78%] snap-center rounded-2xl px-4 py-2 text-left text-sm font-semibold transition-[background-color,color,box-shadow,transform] duration-300 ease-out md:flex-none md:rounded-full md:text-center ${selectedCategory === category.id ? 'scale-[1.03] bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20' : 'scale-[0.97] border border-slate-700 bg-slate-800 text-slate-300 hover:border-cyan-500/50'}`}
                       >
                         {category.nombre}
                       </button>
                     ))}
+                    <span aria-hidden="true" className="flex-[0_0_calc(11%_-_0.5rem)] md:hidden" />
                   </div>
                   {categoryOptions.length > 1 ? (
                     <nav aria-label="Indicadores de categorías" className="mt-1 flex justify-center gap-1 md:hidden">
@@ -598,40 +609,49 @@ export default function HomeCliente() {
                       </div>
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {(filteredProducts || []).map((producto) => (
-                      <article key={producto.id} className="group overflow-hidden rounded-[28px] border border-slate-800 bg-slate-950 p-4 transition hover:-translate-y-0.5 hover:border-cyan-500/60">
-                        <div className="relative overflow-hidden rounded-3xl bg-slate-900">
-                          {producto.imagen_url ? (
-                            <img
-                              src={producto.imagen_url}
-                              alt={producto.nombre}
-                              className="h-40 w-full object-cover"
-                              onError={(e) => {
-                                e.currentTarget.onerror = null;
-                                e.currentTarget.src = 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27400%27 height=%27250%27%3E%3Crect width=%27400%27 height=%27250%27 fill=%27%23222%27/%3E%3Ctext x=%2750%25%27 y=%2750%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 font-size=%2720%27 fill=%27%23aaa%27%3ESin imagen%3C/text%3E%3C/svg%3E';
-                              }}
-                            />
-                          ) : (
-                            <div className="flex h-40 w-full items-center justify-center bg-slate-800 text-sm text-slate-500">Sin imagen</div>
-                          )}
-                          <span className="absolute left-4 top-4 rounded-full bg-amber-400 px-3 py-1 text-sm font-semibold text-slate-950 shadow-sm shadow-amber-500/30">{formatCurrency(producto.precio)}</span>
-                        </div>
-                        <div className="mt-4 flex flex-col gap-2">
-                          <div>
-                            <h3 className="text-lg font-semibold text-white">{producto.nombre}</h3>
-                            <p className="mt-1 text-sm text-slate-400">{producto.descripcion}</p>
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={selectedCategory}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.22, ease: 'easeOut' }}
+                      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                    >
+                      {(filteredProducts || []).map((producto) => (
+                        <article key={producto.id} className="group overflow-hidden rounded-[28px] border border-slate-800 bg-slate-950 p-4 transition hover:-translate-y-0.5 hover:border-cyan-500/60">
+                          <div className="relative overflow-hidden rounded-3xl bg-slate-900">
+                            {producto.imagen_url ? (
+                              <img
+                                src={producto.imagen_url}
+                                alt={producto.nombre}
+                                className="h-40 w-full object-cover"
+                                onError={(e) => {
+                                  e.currentTarget.onerror = null;
+                                  e.currentTarget.src = 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27400%27 height=%27250%27%3E%3Crect width=%27400%27 height=%27250%27 fill=%27%23222%27/%3E%3Ctext x=%2750%25%27 y=%2750%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 font-size=%2720%27 fill=%27%23aaa%27%3ESin imagen%3C/text%3E%3C/svg%3E';
+                                }}
+                              />
+                            ) : (
+                              <div className="flex h-40 w-full items-center justify-center bg-slate-800 text-sm text-slate-500">Sin imagen</div>
+                            )}
+                            <span className="absolute left-4 top-4 rounded-full bg-amber-400 px-3 py-1 text-sm font-semibold text-slate-950 shadow-sm shadow-amber-500/30">{formatCurrency(producto.precio)}</span>
                           </div>
-                          <div className="mt-3 flex items-center justify-between gap-3">
-                            <span className="rounded-full bg-slate-800 px-3 py-2 text-xs uppercase tracking-[0.18em] text-slate-400">{categories.find((cat) => cat.id === producto.categoria_id)?.nombre || 'General'}</span>
-                            <button onClick={() => addToCart(producto)} disabled={isStoreClosed} aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`} className="ml-auto flex h-12 w-12 items-center justify-center rounded-3xl bg-amber-400 text-2xl font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70 sm:h-14 sm:w-14">
-                              +
-                            </button>
+                          <div className="mt-4 flex flex-col gap-2">
+                            <div>
+                              <h3 className="text-lg font-semibold text-white">{producto.nombre}</h3>
+                              <p className="mt-1 text-sm text-slate-400">{producto.descripcion}</p>
+                            </div>
+                            <div className="mt-3 flex items-center justify-between gap-3">
+                              <span className="rounded-full bg-slate-800 px-3 py-2 text-xs uppercase tracking-[0.18em] text-slate-400">{categories.find((cat) => cat.id === producto.categoria_id)?.nombre || 'General'}</span>
+                              <button onClick={() => addToCart(producto)} disabled={isStoreClosed} aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`} className="ml-auto flex h-12 w-12 items-center justify-center rounded-3xl bg-amber-400 text-2xl font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70 sm:h-14 sm:w-14">
+                                +
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
+                        </article>
+                      ))}
+                    </motion.div>
+                  </AnimatePresence>
                 </div>
               </section>
 
