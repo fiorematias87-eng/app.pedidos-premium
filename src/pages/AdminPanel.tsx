@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabase';
 import { QRCodeSVG } from 'qrcode.react';
 import TicketComanda from '../components/admin/TicketComanda';
 import KanbanOrders from '../components/admin/KanbanOrders';
-import type { Categoria, EstadoPedido, Pedido, Producto, Repartidor, TiendaConfig } from '../types/delivery';
+import type { Categoria, EstadoPedido, Pedido, Producto, Repartidor, TiendaConfig, VarianteProducto } from '../types/delivery';
 
 const initialConfig: TiendaConfig = {
   id: 'store',
@@ -112,7 +112,13 @@ type ProductFormState = {
   categoria_id: string;
   imagen_url: string;
   disponible: boolean;
+  variantes: VarianteProducto[];
 };
+
+const createVariantId = () =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `variant-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 type ProductSectionProps = {
   categories: Categoria[];
@@ -132,6 +138,8 @@ type ProductSectionProps = {
   setCurrentProductImage: React.Dispatch<React.SetStateAction<string | null>>;
   editingProductFile: File | null;
   setEditingProductFile: React.Dispatch<React.SetStateAction<File | null>>;
+  variantImageFiles: Record<string, File>;
+  setVariantImageFiles: React.Dispatch<React.SetStateAction<Record<string, File>>>;
   handleSaveProducto: (e?: React.FormEvent) => Promise<void>;
   handleDeleteProduct: (id: string) => Promise<void>;
   handleToggleProduct: (product: Producto, value: boolean) => Promise<void>;
@@ -177,6 +185,8 @@ function ProductSection({
   setCurrentProductImage,
   editingProductFile,
   setEditingProductFile,
+  variantImageFiles,
+  setVariantImageFiles,
   handleSaveProducto,
   handleDeleteProduct,
   handleToggleProduct,
@@ -197,6 +207,35 @@ function ProductSection({
     } else {
       setNewProduct((prev: ProductFormState) => ({ ...prev, ...(changes as Partial<ProductFormState>) }));
     }
+  };
+  const activeVariants = activeProduct.variantes || [];
+  const updateVariant = (id: string, changes: Partial<VarianteProducto>) => {
+    updateActiveProduct({ variantes: activeVariants.map((variant) => variant.id === id ? { ...variant, ...changes } : variant) });
+  };
+  const removeVariant = (id: string) => {
+    updateActiveProduct({ variantes: activeVariants.filter((variant) => variant.id !== id) });
+    setVariantImageFiles((previous) => {
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+  };
+  const moveVariant = (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= activeVariants.length) return;
+    const reordered = [...activeVariants];
+    [reordered[index], reordered[targetIndex]] = [reordered[targetIndex], reordered[index]];
+    updateActiveProduct({ variantes: reordered });
+  };
+  const duplicateVariant = (index: number) => {
+    if (activeVariants.length >= 6) return;
+    const source = activeVariants[index];
+    const duplicate = { ...source, id: createVariantId() };
+    const next = [...activeVariants];
+    next.splice(index + 1, 0, duplicate);
+    updateActiveProduct({ variantes: next });
+    const sourceFile = variantImageFiles[source.id];
+    if (sourceFile) setVariantImageFiles((previous) => ({ ...previous, [duplicate.id]: sourceFile }));
   };
 
   const productEditor = (
@@ -272,11 +311,94 @@ function ProductSection({
           {editingProductFile ? <div className="mt-2 text-sm text-slate-700">Archivo seleccionado. Se cargará al guardar.</div> : null}
           {(currentProductImage || activeProduct.imagen_url) ? <ProductThumbnail imageUrl={currentProductImage || activeProduct.imagen_url} name={activeProduct.nombre || 'Producto'} className="mt-3 h-24 w-24" /> : null}
         </label>
+        <section className="space-y-3 rounded-xl border border-orange-200 bg-orange-50/50 p-3 sm:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-bold text-slate-900">Variantes (opcional) - Multiuso</h4>
+              <p className="text-xs text-slate-600">Hasta 6 opciones. Sin foto, la variante se ofrece como texto.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => updateActiveProduct({
+                variantes: [...activeVariants, { id: createVariantId(), nombre: '', precio: 0, descripcion: '', foto: '', categoria: '' }],
+              })}
+              disabled={activeVariants.length >= 6}
+              className="min-h-10 rounded-lg bg-orange-700 px-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              + Agregar variante
+            </button>
+          </div>
+          {activeVariants.map((variant, index) => (
+            <div key={variant.id} className="space-y-3 rounded-xl border border-slate-200 bg-white p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-orange-800">Variante {index + 1}</p>
+                <div className="flex flex-wrap gap-1">
+                  <button type="button" onClick={() => moveVariant(index, -1)} disabled={index === 0} aria-label="Subir variante" className="min-h-9 rounded-lg border border-slate-300 px-2 text-xs text-slate-700 disabled:opacity-40">Subir</button>
+                  <button type="button" onClick={() => moveVariant(index, 1)} disabled={index === activeVariants.length - 1} aria-label="Bajar variante" className="min-h-9 rounded-lg border border-slate-300 px-2 text-xs text-slate-700 disabled:opacity-40">Bajar</button>
+                  <button type="button" onClick={() => duplicateVariant(index)} disabled={activeVariants.length >= 6} className="min-h-9 rounded-lg border border-orange-300 px-2 text-xs font-semibold text-orange-800 disabled:opacity-40">Duplicar</button>
+                  <button type="button" onClick={() => removeVariant(variant.id)} className="min-h-9 rounded-lg border border-red-200 px-2 text-xs font-semibold text-red-700">Eliminar</button>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="space-y-1 text-xs font-medium text-slate-700">
+                  Nombre
+                  <input value={variant.nombre} onChange={(e) => updateVariant(variant.id, { nombre: e.target.value })} className="min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" placeholder="Ej: Doble carne" />
+                </label>
+                <label className="space-y-1 text-xs font-medium text-slate-700">
+                  Precio
+                  <input type="number" min="0" step="any" value={variant.precio} onChange={(e) => updateVariant(variant.id, { precio: e.target.value === '' ? 0 : Number(e.target.value) })} className="min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" />
+                </label>
+                <label className="space-y-1 text-xs font-medium text-slate-700 sm:col-span-2">
+                  Descripción opcional
+                  <textarea value={variant.descripcion || ''} onChange={(e) => updateVariant(variant.id, { descripcion: e.target.value })} className="min-h-20 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                </label>
+                <label className="space-y-1 text-xs font-medium text-slate-700">
+                  Categoría opcional
+                  <input value={variant.categoria || ''} onChange={(e) => updateVariant(variant.id, { categoria: e.target.value })} className="min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" placeholder="Ej: Combo familiar" />
+                </label>
+                <div className="space-y-2 text-xs font-medium text-slate-700">
+                  <label className="block space-y-1">
+                    Foto opcional
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) setVariantImageFiles((previous) => ({ ...previous, [variant.id]: file }));
+                        e.currentTarget.value = '';
+                      }}
+                      className="block w-full text-sm"
+                    />
+                  </label>
+                  {variantImageFiles[variant.id] ? <p className="text-slate-600">Se cargará: {variantImageFiles[variant.id].name}</p> : null}
+                  {variant.foto && !variantImageFiles[variant.id] ? <ProductThumbnail imageUrl={variant.foto} name={variant.nombre || 'Variante'} className="h-16 w-16" /> : null}
+                  {variant.foto || variantImageFiles[variant.id] ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVariantImageFiles((previous) => {
+                          const next = { ...previous };
+                          delete next[variant.id];
+                          return next;
+                        });
+                        updateVariant(variant.id, { foto: '' });
+                      }}
+                      className="min-h-9 rounded-lg border border-slate-300 px-3 text-xs text-slate-700"
+                    >
+                      Quitar foto
+                    </button>
+                  ) : <p className="text-slate-500">Solo texto</p>}
+                </div>
+              </div>
+            </div>
+          ))}
+        </section>
         <button
           onClick={(e) => void handleSaveProducto(e)}
           type="button"
           data-product-save
-          className="min-h-11 w-full rounded-xl bg-orange-700 px-4 py-3 text-sm font-bold text-white transition hover:bg-orange-800 sm:col-span-2"
+          disabled={Boolean(uploadingField)}
+          className="min-h-11 w-full rounded-xl bg-orange-700 px-4 py-3 text-sm font-bold text-white transition hover:bg-orange-800 disabled:cursor-wait disabled:opacity-60 sm:col-span-2"
         >
           {isEditing ? 'Guardar Cambios' : '+ Crear Producto'}
         </button>
@@ -331,6 +453,7 @@ function ProductSection({
                       setEditingProduct(product);
                       setCurrentProductImage(product.imagen_url || null);
                       setEditingProductFile(null);
+                      setVariantImageFiles({});
                       setProductTab('create');
                     }}
                     className="min-h-10 shrink-0 rounded-lg bg-orange-700 px-3 text-xs font-bold text-white"
@@ -398,7 +521,7 @@ export default function AdminPanel() {
   const [newCategory, setNewCategory] = useState('');
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [editingCategoryName, setEditingCategoryName] = useState('');
-  const [newProduct, setNewProduct] = useState({ nombre: '', descripcion: '', precio: '', categoria_id: '', imagen_url: '', disponible: true });
+  const [newProduct, setNewProduct] = useState<ProductFormState>({ nombre: '', descripcion: '', precio: '', categoria_id: '', imagen_url: '', disponible: true, variantes: [] });
   const [editingProduct, setEditingProduct] = useState<Partial<Producto> | null>(null);
   const [newDriver, setNewDriver] = useState({ nombre: '', telefono: '', estado: 'disponible' as Repartidor['estado'] });
   const [editingDriverId, setEditingDriverId] = useState<string | null>(null);
@@ -406,6 +529,7 @@ export default function AdminPanel() {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [portadaFile, setPortadaFile] = useState<File | null>(null);
   const [editingProductFile, setEditingProductFile] = useState<File | null>(null);
+  const [variantImageFiles, setVariantImageFiles] = useState<Record<string, File>>({});
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [currentProductImage, setCurrentProductImage] = useState<string | null>(null);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
@@ -1068,8 +1192,9 @@ export default function AdminPanel() {
         categoria_id: newProduct.categoria_id,
         imagen_url: newProduct.imagen_url || null,
         disponible: newProduct.disponible,
+        variantes: newProduct.variantes,
       });
-      setNewProduct({ nombre: '', descripcion: '', precio: '', categoria_id: '', imagen_url: '', disponible: true });
+      setNewProduct({ nombre: '', descripcion: '', precio: '', categoria_id: '', imagen_url: '', disponible: true, variantes: [] });
       await fetchAdminData();
       toast.success('Producto creado con éxito ✅');
     } catch {
@@ -1080,10 +1205,11 @@ export default function AdminPanel() {
   };
 
   const resetFormulario = () => {
-    setNewProduct({ nombre: '', descripcion: '', precio: '', categoria_id: categories[0]?.id || '', imagen_url: '', disponible: true });
+    setNewProduct({ nombre: '', descripcion: '', precio: '', categoria_id: categories[0]?.id || '', imagen_url: '', disponible: true, variantes: [] });
     setEditingProduct(null);
     setEditingProductId(null);
     setEditingProductFile(null);
+    setVariantImageFiles({});
     if (currentProductImage?.startsWith('blob:')) {
       URL.revokeObjectURL(currentProductImage);
     }
@@ -1119,6 +1245,7 @@ export default function AdminPanel() {
       descripcion: editingProduct.descripcion,
       precio: precioNum,
       categoria_id: editingProduct.categoria_id,
+      variantes: editingProduct.variantes || [],
       disponible: Boolean(editingProduct.disponible),
       updated_at: new Date().toISOString(),
     };
@@ -1189,6 +1316,15 @@ export default function AdminPanel() {
       toast.error(message);
       return;
     }
+    const activeVariants = active.variantes || [];
+    if (activeVariants.length > 6) {
+      toast.error('Un producto puede tener como máximo 6 variantes.');
+      return;
+    }
+    if (activeVariants.some((variant) => !variant.nombre.trim() || !Number.isFinite(Number(variant.precio)))) {
+      toast.error('Completá el nombre y un precio válido para cada variante.');
+      return;
+    }
 
     let imageUrl = currentProductImage || active.imagen_url || null;
     if (editingProductFile) {
@@ -1224,12 +1360,34 @@ export default function AdminPanel() {
       }
     }
 
+    const variantsWithPhotos: VarianteProducto[] = [];
+    try {
+      for (const variant of activeVariants) {
+        const file = variantImageFiles[variant.id];
+        if (!file) {
+          variantsWithPhotos.push(variant);
+          continue;
+        }
+
+        setUploadingField(`variante:${variant.id}`);
+        const photoUrl = await uploadImage(file, 'productos', 'productos');
+        if (!photoUrl) {
+          toast.error(`No se pudo subir la foto de la variante "${variant.nombre}".`);
+          return;
+        }
+        variantsWithPhotos.push({ ...variant, foto: photoUrl });
+      }
+    } finally {
+      setUploadingField(null);
+    }
+
     const payload: Partial<Producto> = {
       nombre: String(active.nombre).trim(),
       descripcion: active.descripcion || undefined,
       precio: precioNum,
       categoria_id: active.categoria_id || undefined,
       imagen_url: imageUrl,
+      variantes: variantsWithPhotos,
       disponible: Boolean(active.disponible),
       updated_at: new Date().toISOString(),
     };
@@ -2015,7 +2173,7 @@ export default function AdminPanel() {
           ) : null}
 
               {[
-              { key: 'productos', title: 'Mis Productos', icon: Sparkles, content: <ProductSection key={productFormRevision} categories={categories} products={products} filteredProducts={filteredProducts} search={search} selectedCategory={selectedCategory} setSearch={setSearch} setSelectedCategory={setSelectedCategory} newProduct={newProduct} setNewProduct={setNewProduct} editingProduct={editingProduct} setEditingProduct={setEditingProduct} editingProductId={editingProductId} setEditingProductId={setEditingProductId} currentProductImage={currentProductImage} setCurrentProductImage={setCurrentProductImage} editingProductFile={editingProductFile} setEditingProductFile={setEditingProductFile} handleSaveProducto={handleSaveProducto} handleDeleteProduct={handleDeleteProduct} handleToggleProduct={handleToggleProduct} handleUpload={handleUpload} uploadingField={uploadingField} handleNuevoProductoBtn={handleNuevoProductoBtn} /> },
+              { key: 'productos', title: 'Mis Productos', icon: Sparkles, content: <ProductSection key={productFormRevision} categories={categories} products={products} filteredProducts={filteredProducts} search={search} selectedCategory={selectedCategory} setSearch={setSearch} setSelectedCategory={setSelectedCategory} newProduct={newProduct} setNewProduct={setNewProduct} editingProduct={editingProduct} setEditingProduct={setEditingProduct} editingProductId={editingProductId} setEditingProductId={setEditingProductId} currentProductImage={currentProductImage} setCurrentProductImage={setCurrentProductImage} editingProductFile={editingProductFile} setEditingProductFile={setEditingProductFile} variantImageFiles={variantImageFiles} setVariantImageFiles={setVariantImageFiles} handleSaveProducto={handleSaveProducto} handleDeleteProduct={handleDeleteProduct} handleToggleProduct={handleToggleProduct} handleUpload={handleUpload} uploadingField={uploadingField} handleNuevoProductoBtn={handleNuevoProductoBtn} /> },
               {
                 key: 'comercio',
                 title: '👤 Información del comercio',

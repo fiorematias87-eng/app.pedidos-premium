@@ -30,12 +30,22 @@ export interface Categoria {
   activa: boolean;
 }
 
+export interface VarianteProducto {
+  id: string;
+  nombre: string;
+  precio: number;
+  descripcion?: string | null;
+  foto?: string | null;
+  categoria?: string | null;
+}
+
 export interface Producto {
   id: string;
   categoria_id: string;
   nombre: string;
   descripcion: string;
   precio: number;
+  variantes?: VarianteProducto[] | null;
   imagen_url?: string | null;
   disponible: boolean;
   updated_at?: string | null;

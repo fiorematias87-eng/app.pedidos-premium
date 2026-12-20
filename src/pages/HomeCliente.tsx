@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Banknote, Clock, Copy, CreditCard, MapPin, Plus, Search, ShoppingCart, Store, Truck, X } from 'lucide-react';
+import { ArrowLeft, Banknote, ChevronLeft, ChevronRight, Clock, Copy, CreditCard, MapPin, Plus, Search, ShoppingCart, Store, Truck, X } from 'lucide-react';
 import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
 import { supabase } from '../lib/supabase';
-import type { Categoria, Producto, TiendaConfig } from '../types/delivery';
+import type { Categoria, Producto, TiendaConfig, VarianteProducto } from '../types/delivery';
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('es-AR', {
@@ -110,8 +110,11 @@ export default function HomeCliente() {
   const [products, setProducts] = useState<Producto[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Producto | null>(null);
+  const [selectedProductVariantId, setSelectedProductVariantId] = useState<string | null>(null);
+  const [activeProductSlide, setActiveProductSlide] = useState(0);
   const [addToast, setAddToast] = useState<{ nombre: string; id: number } | null>(null);
   const [cartPulse, setCartPulse] = useState(0);
+  const productDetailsCarouselRef = useRef<HTMLDivElement>(null);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
   const [submitting, setSubmitting] = useState(false);
@@ -125,6 +128,10 @@ export default function HomeCliente() {
   const productoPremio = products.find((product) => product.id === config?.puntos_premio_producto_id) || null;
   const clubActivo = config?.puntos_juego_activo === true && Boolean(productoPremio) && puntosRequeridos > 0;
   const categoryOptions = [{ id: 'all', nombre: 'Todo' }, ...categories.map(({ id, nombre }) => ({ id, nombre }))];
+  const productVariants = selectedProduct?.variantes || [];
+  const photoVariants = productVariants.filter((variant) => Boolean(variant.foto?.trim()));
+  const textVariants = productVariants.filter((variant) => !variant.foto?.trim());
+  const selectedTextVariant = textVariants.find((variant) => variant.id === selectedProductVariantId) || null;
 
   useEffect(() => {
     document.title = config?.nombre ? `${config.nombre} | Tienda` : 'Lo de Fiore | Tienda';
@@ -276,18 +283,34 @@ export default function HomeCliente() {
     }
   };
 
-  const addToCart = (producto: Producto) => {
+  const openProductInfo = (producto: Producto) => {
+    setSelectedProduct(producto);
+    setSelectedProductVariantId(null);
+    setActiveProductSlide(0);
+  };
+
+  const scrollToProductSlide = (index: number) => {
+    const carousel = productDetailsCarouselRef.current;
+    if (!carousel) return;
+    carousel.scrollTo({ left: index * carousel.clientWidth, behavior: 'smooth' });
+    setActiveProductSlide(index);
+    if (index > 0) setSelectedProductVariantId(null);
+  };
+
+  const addToCart = (producto: Producto, variante: VarianteProducto | null = null, isVariantSelection = false) => {
     if (isStoreClosed) {
       toast.error('El local está cerrado en este momento.');
       return;
     }
 
+    const itemName = isVariantSelection ? `${producto.nombre} - ${variante?.nombre || 'x1'}` : producto.nombre;
+    const itemPrice = variante?.precio ?? producto.precio;
     setCart((prev) => {
-      const existing = prev.find((item) => item.id === producto.id && !item.esPremio);
-      if (existing) return prev.map((item) => (item.id === producto.id && !item.esPremio ? { ...item, cantidad: item.cantidad + 1 } : item));
-      return [...prev, { id: producto.id, nombre: producto.nombre, descripcion: producto.descripcion, precio: producto.precio, cantidad: 1 }];
+      const existing = prev.find((item) => item.id === producto.id && item.nombre === itemName && item.precio === itemPrice && !item.esPremio);
+      if (existing) return prev.map((item) => (item.id === producto.id && item.nombre === itemName && item.precio === itemPrice && !item.esPremio ? { ...item, cantidad: item.cantidad + 1 } : item));
+      return [...prev, { id: producto.id, nombre: itemName, descripcion: producto.descripcion, precio: itemPrice, cantidad: 1 }];
     });
-    setAddToast((previous) => ({ nombre: producto.nombre, id: (previous?.id || 0) + 1 }));
+    setAddToast((previous) => ({ nombre: itemName, id: (previous?.id || 0) + 1 }));
     setCartPulse((previous) => previous + 1);
     if (typeof navigator !== 'undefined') {
       try {
@@ -359,10 +382,10 @@ export default function HomeCliente() {
     }
   };
 
-  const updateQuantity = (id: string, delta: number) => {
+  const updateQuantity = (itemIndex: number, delta: number) => {
     setCart((prev) =>
-      prev.flatMap((item) => {
-        if (item.id !== id) return [item];
+      prev.flatMap((item, index) => {
+        if (index !== itemIndex) return [item];
         const nextQuantity = item.cantidad + delta;
         return nextQuantity > 0 ? [{ ...item, cantidad: nextQuantity }] : [];
       })
@@ -638,7 +661,7 @@ export default function HomeCliente() {
                             ) : null}
                             <button
                               type="button"
-                              onClick={() => setSelectedProduct(producto)}
+                              onClick={() => openProductInfo(producto)}
                               className="absolute left-2 top-2 z-10 rounded-full border border-[#d4af37]/70 bg-slate-950/65 px-2 py-1 text-[11px] font-medium leading-tight text-[#d4af37] backdrop-blur-sm transition hover:bg-slate-900/90"
                             >
                               Info
@@ -651,7 +674,7 @@ export default function HomeCliente() {
                               type="button"
                               whileTap={{ scale: 0.9 }}
                               transition={{ duration: 0.16, ease: 'easeOut' }}
-                              onClick={() => addToCart(producto)}
+                              onClick={() => addToCart(producto, null, Boolean(producto.variantes?.length))}
                               disabled={isStoreClosed}
                               aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`}
                               className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full border border-[#d4af37]/80 bg-[#d4af37]/75 text-slate-950 shadow-sm shadow-black/30 backdrop-blur-sm transition-colors hover:bg-[#e2c76f]/90 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70"
@@ -730,42 +753,126 @@ export default function HomeCliente() {
                 aria-label={`Información de ${selectedProduct.nombre}`}
               >
                 <div className="mx-auto min-h-full w-full max-w-2xl pb-8">
-                  <div className="relative">
-                    <div className="flex h-[42vh] min-h-64 items-center justify-center bg-[#d4af37]/15 text-[#d4af37]">
-                      <span className="text-6xl" aria-hidden="true">🍕</span>
+                  <div
+                    ref={productDetailsCarouselRef}
+                    onScroll={(event) => {
+                      const carousel = event.currentTarget;
+                      if (!carousel.clientWidth) return;
+                      const nextSlide = Math.round(carousel.scrollLeft / carousel.clientWidth);
+                      setActiveProductSlide((current) => current === nextSlide ? current : nextSlide);
+                      if (nextSlide > 0) setSelectedProductVariantId(null);
+                    }}
+                    className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth"
+                    style={{ scrollbarWidth: 'none' }}
+                  >
+                    {Array.from({ length: 1 + photoVariants.length }, (_, slideIndex) => {
+                      const photoVariant = slideIndex > 0 ? photoVariants[slideIndex - 1] : null;
+                      const slideVariant = photoVariant || (slideIndex === 0 ? selectedTextVariant : null);
+                      const slideImage = photoVariant?.foto || selectedProduct.imagen_url;
+                      const slideName = slideVariant ? `${selectedProduct.nombre} - ${slideVariant.nombre}` : selectedProduct.nombre;
+                      const slidePrice = slideVariant?.precio ?? selectedProduct.precio;
+                      const slideDescription = slideVariant?.descripcion?.trim() || selectedProduct.descripcion || 'Sin descripción disponible.';
+
+                      return (
+                        <section key={photoVariant?.id || `${selectedProduct.id}-principal`} className="w-full flex-none snap-center">
+                          <div className="relative">
+                            <div className="flex h-[42vh] min-h-64 items-center justify-center bg-[#d4af37]/15 text-[#d4af37]">
+                              <span className="text-6xl" aria-hidden="true">🍕</span>
+                            </div>
+                            {slideImage ? (
+                              <img
+                                src={slideImage}
+                                alt={slideName}
+                                className="absolute inset-0 h-full w-full object-cover"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                              />
+                            ) : null}
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-transparent to-black/20" />
+                            <button
+                              type="button"
+                              onClick={() => setSelectedProduct(null)}
+                              className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/65 px-3 py-2 text-sm text-white backdrop-blur-sm"
+                            >
+                              <ArrowLeft className="h-4 w-4" /> Volver
+                            </button>
+                            {photoVariants.length > 0 && activeProductSlide === slideIndex ? (
+                              <>
+                                {slideIndex > 0 ? (
+                                  <button
+                                    type="button"
+                                    aria-label="Variante anterior"
+                                    onClick={() => scrollToProductSlide(slideIndex - 1)}
+                                    className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-slate-950/60 text-white backdrop-blur-sm"
+                                  >
+                                    <ChevronLeft className="h-5 w-5" />
+                                  </button>
+                                ) : null}
+                                {slideIndex < photoVariants.length ? (
+                                  <button
+                                    type="button"
+                                    aria-label="Variante siguiente"
+                                    onClick={() => scrollToProductSlide(slideIndex + 1)}
+                                    className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-slate-950/60 text-white backdrop-blur-sm"
+                                  >
+                                    <ChevronRight className="h-5 w-5" />
+                                  </button>
+                                ) : null}
+                              </>
+                            ) : null}
+                          </div>
+                          <div className="space-y-4 px-5 pb-6 pt-4">
+                            <h2 className="text-2xl font-bold text-white">{slideName}</h2>
+                            <p className="inline-flex rounded-full bg-[#d4af37] px-3 py-1 text-sm font-bold text-slate-950">{formatCurrency(slidePrice)}</p>
+                            <p className="whitespace-pre-wrap text-sm leading-7 text-slate-300">{slideDescription}</p>
+                            {slideVariant?.categoria?.trim() ? <p className="text-xs text-slate-400">Categoría: {slideVariant.categoria}</p> : null}
+                            {slideIndex === 0 && productVariants.length > 0 ? (
+                              <div className="space-y-2">
+                                <p className="text-sm font-semibold text-slate-200">Elegí tu opción:</p>
+                                <div className="flex flex-wrap gap-2">
+                                  {[{ id: null as string | null, nombre: 'x1', precio: selectedProduct.precio }, ...textVariants].map((option) => {
+                                    const isSelected = option.id === selectedProductVariantId;
+                                    return (
+                                      <button
+                                        key={option.id || `${selectedProduct.id}-principal`}
+                                        type="button"
+                                        onClick={() => setSelectedProductVariantId(option.id)}
+                                        className={`rounded-full border px-3 py-2 text-xs font-semibold transition ${isSelected ? 'border-[#d4af37] bg-[#d4af37] text-slate-950' : 'border-slate-600 bg-slate-800 text-slate-200 hover:border-[#d4af37]/70'}`}
+                                      >
+                                        {option.nombre} - {formatCurrency(option.precio)}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => addToCart(selectedProduct, slideVariant, productVariants.length > 0)}
+                              disabled={isStoreClosed}
+                              className="w-full rounded-full bg-[#d4af37] px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Agregar al carrito
+                            </button>
+                          </div>
+                        </section>
+                      );
+                    })}
+                  </div>
+                  {photoVariants.length > 0 ? (
+                    <div className="flex justify-center gap-2 pb-6" aria-label="Opciones de variante">
+                      {Array.from({ length: 1 + photoVariants.length }, (_, slideIndex) => (
+                        <button
+                          key={slideIndex}
+                          type="button"
+                          aria-label={`Ver opción ${slideIndex + 1}`}
+                          onClick={() => scrollToProductSlide(slideIndex)}
+                          className={`h-2.5 rounded-full transition-all ${activeProductSlide === slideIndex ? 'w-6 bg-[#d4af37]' : 'w-2.5 bg-slate-600'}`}
+                        />
+                      ))}
                     </div>
-                    {selectedProduct.imagen_url ? (
-                      <img
-                        src={selectedProduct.imagen_url}
-                        alt={selectedProduct.nombre}
-                        className="absolute inset-0 h-full w-full object-cover"
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    ) : null}
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-transparent to-black/20" />
-                    <button
-                      type="button"
-                      onClick={() => setSelectedProduct(null)}
-                      className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/65 px-3 py-2 text-sm text-white backdrop-blur-sm"
-                    >
-                      <ArrowLeft className="h-4 w-4" /> Volver
-                    </button>
-                  </div>
-                  <div className="relative -mt-8 space-y-4 px-5">
-                    <h2 className="text-2xl font-bold text-white">{selectedProduct.nombre}</h2>
-                    <p className="inline-flex rounded-full bg-[#d4af37] px-3 py-1 text-sm font-bold text-slate-950">{formatCurrency(selectedProduct.precio)}</p>
-                    <p className="whitespace-pre-wrap text-sm leading-7 text-slate-300">{selectedProduct.descripcion || 'Sin descripción disponible.'}</p>
-                    <button
-                      type="button"
-                      onClick={() => addToCart(selectedProduct)}
-                      disabled={isStoreClosed}
-                      className="w-full rounded-full bg-[#d4af37] px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      Agregar al carrito
-                    </button>
-                  </div>
+                  ) : null}
                 </div>
               </motion.div>
             ) : null}
@@ -788,16 +895,16 @@ export default function HomeCliente() {
                     {cart.length ? (
                       <div className="space-y-4">
                         <div className="space-y-3">
-                          {(cart || []).map((item) => (
-                            <div key={item.id} className="flex items-center justify-between rounded-3xl border border-slate-700/80 bg-slate-900 px-4 py-4">
+                          {(cart || []).map((item, itemIndex) => (
+                            <div key={`${item.id}-${itemIndex}`} className="flex items-center justify-between rounded-3xl border border-slate-700/80 bg-slate-900 px-4 py-4">
                               <div>
                                 <p className="font-semibold text-white">{item.nombre}</p>
                                 <p className="mt-1 text-sm text-slate-400">{item.cantidad} × {formatCurrency(item.precio)}</p>
                               </div>
                               <div className="flex items-center gap-2">
-                                <button onClick={() => updateQuantity(item.id, -1)} className="h-12 w-12 rounded-3xl border border-[#d4af37]/20 bg-slate-800 text-2xl font-semibold text-[#d4af37]">−</button>
+                                <button onClick={() => updateQuantity(itemIndex, -1)} className="h-12 w-12 rounded-3xl border border-[#d4af37]/20 bg-slate-800 text-2xl font-semibold text-[#d4af37]">−</button>
                                 <span className="min-w-[32px] text-center text-sm font-semibold text-white">{item.cantidad}</span>
-                                <button onClick={() => updateQuantity(item.id, 1)} className="h-12 w-12 rounded-3xl border border-[#d4af37]/20 bg-slate-800 text-2xl font-semibold text-[#d4af37]">+</button>
+                                <button onClick={() => updateQuantity(itemIndex, 1)} className="h-12 w-12 rounded-3xl border border-[#d4af37]/20 bg-slate-800 text-2xl font-semibold text-[#d4af37]">+</button>
                               </div>
                             </div>
                           ))}
