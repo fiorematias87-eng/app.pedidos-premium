@@ -618,15 +618,19 @@ function StoreDataSection({
       {selectedTab === 'datos' ? (
         <div className="space-y-5">
           <div className="grid gap-3 md:grid-cols-2">
-            <label className="space-y-2 text-sm font-medium text-slate-700">
+            <label className="space-y-2 text-sm font-medium text-slate-700 md:col-span-2">
               Nombre del local
               <input value={config.nombre} onChange={(event) => setConfig((prev) => ({ ...prev, nombre: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Nombre del local" />
+            </label>
+            <label className="space-y-2 text-sm font-medium text-slate-700 md:col-span-2">
+              Descripción / Rubro del local
+              <input value={config.subtitulo || ''} onChange={(event) => setConfig((prev) => ({ ...prev, subtitulo: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Ej: Rotisería, Pizzas & Empanadas" />
             </label>
             <label className="space-y-2 text-sm font-medium text-slate-700">
               Teléfono
               <input value={config.telefono || ''} onChange={(event) => setConfig((prev) => ({ ...prev, telefono: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Teléfono" />
             </label>
-            <label className="space-y-2 text-sm font-medium text-slate-700 md:col-span-2">
+            <label className="space-y-2 text-sm font-medium text-slate-700">
               Dirección
               <input value={config.direccion || ''} onChange={(event) => setConfig((prev) => ({ ...prev, direccion: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Dirección" />
             </label>
