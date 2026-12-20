@@ -1618,13 +1618,12 @@ export default function AdminPanel() {
       `}</style>
       <div className="w-full max-w-none min-w-0 px-3 py-3 sm:px-6 sm:py-6 lg:py-5 lg:pr-8 lg:pl-64">
         <div className="min-w-0 rounded-3xl border border-orange-100 bg-white p-4 shadow-xl shadow-slate-900/5 sm:rounded-[32px] sm:p-7">
-          <div id="admin-home" className="sticky top-0 z-30 -mx-4 -mt-4 border-b border-slate-200 bg-white/95 px-4 pb-3 pt-3 backdrop-blur sm:-mx-7 sm:-mt-7 sm:px-7 sm:pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-700">Panel de administración</p>
-              <h1 className="mt-1 break-words text-lg font-bold text-slate-950 sm:text-2xl">{config.nombre || 'Lo de Fiore'} · Centro de control</h1>
+          <div id="admin-home" className="-mx-4 -mt-4 border-b border-slate-200 bg-white px-3 pb-2 pt-2 sm:-mx-7 sm:-mt-7 sm:px-7 sm:pb-3 sm:pt-5">
+          <div className="flex min-w-0 items-center justify-between gap-2 pb-2 sm:gap-3 sm:pb-3">
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate whitespace-nowrap text-lg font-bold text-slate-950">ComandasYa • Centro de control</h1>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => { setShowOrdersModal(true); void loadHistory(1); }}
@@ -1633,9 +1632,9 @@ export default function AdminPanel() {
                 <span className="text-lg">📜</span>
                 Gestión de Pedidos
               </button>
-              <div className={`flex min-h-12 items-center gap-2 rounded-full border border-slate-200 px-4 py-2 shadow-sm ${pulse ? 'bg-amber-50' : 'bg-white'}`}>
-                <BellRing className="h-4 w-4 text-amber-600" />
-                <span className="text-sm font-medium text-slate-700">En vivo</span>
+              <div className={`flex min-h-8 items-center gap-1 rounded-full border border-slate-200 px-2 py-1 shadow-sm sm:min-h-12 sm:gap-2 sm:px-4 sm:py-2 ${pulse ? 'bg-amber-50' : 'bg-white'}`}>
+                <BellRing className="h-3 w-3 text-amber-600 sm:h-4 sm:w-4" />
+                <span className="text-xs font-medium text-slate-700 sm:text-sm">En vivo</span>
               </div>
               <button
                 type="button"
@@ -1648,14 +1647,16 @@ export default function AdminPanel() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:hidden">
-            <article className="min-w-0 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-orange-800">Ventas hoy</p>
-              <p className="truncate text-lg font-extrabold text-slate-950">{pedidosHoy} pedidos</p>
-              <p className="truncate text-xs font-semibold text-slate-700">{formatCurrency(ventasHoy)} recaudado</p>
+            <article className="min-w-0 rounded-xl border border-orange-200 bg-orange-50 px-2 py-1.5">
+              <p className="flex items-center justify-between gap-1 text-[9px] font-bold uppercase tracking-wide text-orange-800">
+                <span>Ventas hoy</span>
+                <span className="shrink-0 normal-case">{pedidosHoy} pedidos</span>
+              </p>
+              <p className="whitespace-nowrap text-[10px] font-semibold leading-tight text-slate-700">{formatCurrency(ventasHoy)} recaudado</p>
             </article>
-            <article className={`min-w-0 rounded-xl border px-3 py-2 ${pendingOrdersCount ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-slate-50'}`}>
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-700">Nuevos</p>
-              <p aria-live="polite" className={`text-3xl font-black leading-none ${pendingOrdersCount ? 'admin-new-order-pulse rounded-lg text-orange-700' : 'text-slate-700'}`}>{pendingOrdersCount}</p>
+            <article className={`flex min-w-0 items-center justify-between rounded-xl border px-2 py-1.5 ${pendingOrdersCount ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-slate-50'}`}>
+              <p className="text-[9px] font-bold uppercase tracking-wide text-slate-700">Nuevos</p>
+              <p aria-live="polite" className={`text-2xl font-black leading-none ${pendingOrdersCount ? 'admin-new-order-pulse rounded-lg text-orange-700' : 'text-slate-700'}`}>{pendingOrdersCount}</p>
             </article>
             <button
               type="button"
@@ -1667,9 +1668,9 @@ export default function AdminPanel() {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               data-primary-action
-              className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-orange-700 px-4 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-orange-800"
+              className="col-span-2 flex min-h-10 items-center justify-center gap-2 rounded-xl bg-orange-700 px-3 py-1 text-xs font-extrabold text-white shadow-sm transition hover:bg-orange-800"
             >
-              <ClipboardList className="h-5 w-5" />
+              <ClipboardList className="h-4 w-4" />
               VER PEDIDOS NUEVOS
             </button>
           </div>
