@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
+import { LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 
 export default function AdminLoginPage() {
@@ -8,18 +9,16 @@ export default function AdminLoginPage() {
   const [email, setEmail] = useState('fiorematias60@gmail.com');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (!email.trim() || !password.trim()) {
-      setError('Ingresá tu correo electrónico y contraseña.');
+      toast.error('Ingresá tu correo electrónico y contraseña.');
       return;
     }
 
     setLoading(true);
-    setError(null);
 
     try {
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
@@ -38,7 +37,7 @@ export default function AdminLoginPage() {
       navigate('/admin', { replace: true });
     } catch (loginError: unknown) {
       const message = loginError instanceof Error ? loginError.message : 'Credenciales inválidas.';
-      setError(message.includes('Invalid login credentials') || message.includes('invalid login credentials')
+      toast.error(message.includes('Invalid login credentials') || message.includes('invalid login credentials')
         ? 'Correo o contraseña incorrectos. Verificá tus datos e intentá nuevamente.'
         : 'No se pudo iniciar sesión. Intentá nuevamente.');
       console.error('Error en login administrativo:', loginError);
@@ -92,13 +91,6 @@ export default function AdminLoginPage() {
               autoComplete="current-password"
             />
           </label>
-
-          {error && (
-            <div className="flex items-start gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
-              <span>{error}</span>
-            </div>
-          )}
 
           <button
             type="submit"

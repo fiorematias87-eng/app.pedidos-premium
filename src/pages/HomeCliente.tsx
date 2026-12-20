@@ -76,7 +76,6 @@ export default function HomeCliente() {
   const [direccion, setDireccion] = useState(initialCheckoutData.direccion);
   const [notas, setNotas] = useState(initialCheckoutData.notas);
   const [entreCalles, setEntreCalles] = useState(initialCheckoutData.entre_calles || '');
-  const [status, setStatus] = useState<string | null>(null);
   const [config, setConfig] = useState<TiendaConfig | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const categoriesCarouselRef = useRef<HTMLDivElement>(null);
@@ -111,7 +110,6 @@ export default function HomeCliente() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
-  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [misPuntos, setMisPuntos] = useState(0);
   const [premioAgregado, setPremioAgregado] = useState(false);
@@ -336,11 +334,9 @@ export default function HomeCliente() {
     if (!value) return;
     try {
       await navigator.clipboard.writeText(value);
-      setCopiedField(field);
       toast.success(field === 'alias' ? 'Alias copiado al portapapeles 📋' : 'CBU copiado al portapapeles 📋');
-      window.setTimeout(() => setCopiedField(null), 1200);
     } catch {
-      setStatus('No se pudo copiar el dato.');
+      toast.error('No se pudo copiar el dato.');
     }
   };
 
@@ -532,8 +528,6 @@ export default function HomeCliente() {
                     </div>
                   </div>
                 </div>
-
-                {status ? <div className="rounded-2xl border border-cyan-900/70 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-200">{status}</div> : null}
 
                 {clubActivo ? (
                   <div className="min-w-0 rounded-[28px] border border-amber-400/30 bg-gradient-to-br from-amber-400/20 via-slate-900 to-cyan-500/10 p-5 shadow-lg shadow-amber-950/20">
@@ -785,7 +779,6 @@ export default function HomeCliente() {
                                 {config?.alias ? <div className="flex items-center justify-between rounded-2xl bg-slate-900/70 px-3 py-2"><span>Alias</span><div className="flex items-center gap-2"><span className="font-medium">{config.alias}</span><button type="button" onClick={() => void copyValue(config.alias || '', 'alias')} className="rounded-full border border-slate-700 p-1.5"><Copy className="h-3.5 w-3.5" /></button></div></div> : null}
                                 {config?.cbu_cvu ? <div className="flex items-center justify-between rounded-2xl bg-slate-900/70 px-3 py-2"><span>CBU / CVU</span><div className="flex items-center gap-2"><span className="font-medium">{config.cbu_cvu}</span><button type="button" onClick={() => void copyValue(config.cbu_cvu || '', 'cbu')} className="rounded-full border border-slate-700 p-1.5"><Copy className="h-3.5 w-3.5" /></button></div></div> : null}
                               </div>
-                              {copiedField ? <p className="mt-2 text-xs text-cyan-300">Copiado al portapapeles</p> : null}
                             </div>
                           ) : null}
 

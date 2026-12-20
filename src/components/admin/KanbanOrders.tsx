@@ -313,9 +313,8 @@ export default function KanbanOrders({
       </div>
 
       {ordersError ? (
-        <div role="alert" className="flex flex-col items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-4 text-sm font-semibold text-red-900 sm:flex-row">
-          <span>No se pudieron cargar los pedidos. Revisá tu conexión e intentá de nuevo.</span>
-          <button type="button" onClick={onRetryOrders} className="min-h-11 rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-bold text-red-800 hover:bg-red-100">Reintentar</button>
+        <div className="flex justify-center">
+          <button type="button" onClick={onRetryOrders} className="min-h-9 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-bold text-red-800 hover:bg-red-50">Reintentar</button>
         </div>
       ) : ordersLoading ? (
         <div aria-label="Cargando pedidos" aria-busy="true" className="space-y-2">

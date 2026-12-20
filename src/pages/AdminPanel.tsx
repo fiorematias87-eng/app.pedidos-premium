@@ -378,7 +378,6 @@ export default function AdminPanel() {
   const [pulse, setPulse] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersLoadError, setOrdersLoadError] = useState(false);
-  const [actionError, setActionError] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
   const [ordersFocusSignal, setOrdersFocusSignal] = useState(0);
   const [activeAdminNav, setActiveAdminNav] = useState('inicio');
@@ -573,16 +572,26 @@ export default function AdminPanel() {
   const allOrdersSelected = visibleOrderIds.length > 0 && visibleOrderIds.every((id) => selectedOrderIds.includes(id));
 
   const toggleSelectAllOrders = () => {
+    if (!visibleOrderIds.length) return;
     if (allOrdersSelected) {
       setSelectedOrderIds([]);
+      toast.success('Selección limpiada', { id: 'history-selection' });
     } else {
       setSelectedOrderIds(visibleOrderIds);
+      toast.success(`${visibleOrderIds.length} pedidos seleccionados`, { id: 'history-selection' });
     }
   };
 
   const toggleSelectOrder = (orderId: string) => {
-    setSelectedOrderIds((prev) =>
-      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
+    const isSelected = selectedOrderIds.includes(orderId);
+    const nextSelectedOrderIds = isSelected
+      ? selectedOrderIds.filter((id) => id !== orderId)
+      : [...selectedOrderIds, orderId];
+    setSelectedOrderIds(nextSelectedOrderIds);
+    const selectionCount = nextSelectedOrderIds.length;
+    toast.success(
+      selectionCount ? `${selectionCount} ${selectionCount === 1 ? 'pedido seleccionado' : 'pedidos seleccionados'}` : 'Selección limpiada',
+      { id: 'history-selection' }
     );
   };
 
@@ -651,7 +660,7 @@ export default function AdminPanel() {
       if (error) {
         console.error('Error borrando pedidos antiguos:', error);
         if (error.code === '42501' || String(error.message).toLowerCase().includes('permission')) {
-          window.alert('No se pudo limpiar historial: se requieren permisos de DELETE en Supabase o se debe ajustar la política RLS.');
+          toast.error('No se pudo limpiar historial: se requieren permisos de DELETE en Supabase o se debe ajustar la política RLS.');
         } else {
           toast.error('No se pudo limpiar historial');
         }
@@ -856,7 +865,6 @@ export default function AdminPanel() {
   };
 
   const handleSaveBrandingConfig = async () => {
-    setActionError('');
     setSavingConfigSection('brand');
     try {
       const currentData = await loadStoreConfigRow();
@@ -885,7 +893,6 @@ export default function AdminPanel() {
       toast.success('Cambios de identidad guardados con éxito ✅');
     } catch {
       const message = 'No se pudieron guardar los cambios de identidad';
-      setActionError(message);
       toast.error(message);
     } finally {
       setSavingConfigSection(null);
@@ -893,7 +900,6 @@ export default function AdminPanel() {
   };
 
   const handleSaveBankConfig = async () => {
-    setActionError('');
     setSavingConfigSection('bank');
     try {
       const currentData = await loadStoreConfigRow();
@@ -922,7 +928,6 @@ export default function AdminPanel() {
       toast.success('Datos bancarios guardados con éxito ✅');
     } catch {
       const message = 'No se pudieron guardar los datos bancarios';
-      setActionError(message);
       toast.error(message);
     } finally {
       setSavingConfigSection(null);
@@ -930,11 +935,9 @@ export default function AdminPanel() {
   };
 
   const handleSaveStoreHours = async () => {
-    setActionError('');
     const storeName = config.nombre.trim();
     if (!storeName) {
       const message = 'Ingresá el nombre del local';
-      setActionError(message);
       toast.error(message);
       return;
     }
@@ -960,7 +963,6 @@ export default function AdminPanel() {
     } catch (error) {
       console.error('Error guardando horarios del local:', error);
       const message = 'No se pudieron guardar los horarios del local';
-      setActionError(message);
       toast.error(message);
     } finally {
       setSavingConfigSection(null);
@@ -968,7 +970,6 @@ export default function AdminPanel() {
   };
 
   const handleSavePointsConfig = async () => {
-    setActionError('');
     setSavingConfigSection('game');
     try {
       const pointsRequired = Math.max(1, Math.floor(Number(config.puntos_requeridos) || 1));
@@ -990,7 +991,6 @@ export default function AdminPanel() {
     } catch (error) {
       console.error('Error guardando Club de Puntos:', error);
       const message = 'No se pudo guardar la configuración del Club de Puntos';
-      setActionError(message);
       toast.error(message);
     } finally {
       setSavingConfigSection(null);
@@ -1169,27 +1169,23 @@ export default function AdminPanel() {
 
   const handleSaveProducto = async (e?: React.FormEvent) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
-    setActionError('');
 
     const isEditingLocal = Boolean(editingProductId);
     const active = isEditingLocal ? ({ ...newProduct, ...editingProduct } as ProductFormState & Partial<Producto>) : newProduct;
 
     if (!active.nombre || !String(active.nombre).trim()) {
       const message = 'Completá el nombre del producto';
-      setActionError(message);
       toast.error(message);
       return;
     }
     if (!active.categoria_id) {
       const message = 'Seleccioná una categoría';
-      setActionError(message);
       toast.error(message);
       return;
     }
     const precioNum = Number(active.precio);
     if (!Number.isFinite(precioNum)) {
       const message = 'El precio debe ser un número válido';
-      setActionError(message);
       toast.error(message);
       return;
     }
@@ -1209,7 +1205,6 @@ export default function AdminPanel() {
         if (uploadError) {
           console.error('Error subiendo imagen:', uploadError);
           const message = 'Error al subir la nueva imagen.';
-          setActionError(message);
           toast.error(message);
           return;
         }
@@ -1222,7 +1217,6 @@ export default function AdminPanel() {
       } catch (err) {
         console.error('Error subiendo imagen:', err);
         const message = 'No se pudo subir la imagen';
-        setActionError(message);
         toast.error(message);
         return;
       } finally {
@@ -1255,11 +1249,9 @@ export default function AdminPanel() {
       await loadAllData();
       setAdminView('productos');
       setProductFormRevision((revision) => revision + 1);
-      setActionError('');
     } catch (err: any) {
       console.error('Error guardando producto:', err);
       const message = `No se pudo guardar el producto: ${err.message || 'Error desconocido'}`;
-      setActionError(message);
       toast.error(message);
     }
   };
@@ -1335,7 +1327,6 @@ export default function AdminPanel() {
         const publicUrl = await uploadImage(file, 'imagenes');
         if (!publicUrl) {
           const message = 'No se pudo subir la imagen';
-          setActionError(message);
           toast.error(message);
           return;
         }
@@ -1347,7 +1338,6 @@ export default function AdminPanel() {
         toast.success('Imagen lista para guardar ✅');
       } catch {
         const message = 'No se pudo subir la imagen';
-        setActionError(message);
         toast.error(message);
       } finally {
         setUploadingField(null);
@@ -1373,7 +1363,6 @@ export default function AdminPanel() {
 
     try {
       await pedidosService.updatePedido(order.id, { estado: next });
-      setActionError('');
       const isDeliveredTransition = next === 'entregado' || next === 'completado';
       const wasAlreadyDelivered = order.estado === 'entregado' || order.estado === 'completado';
       if (isDeliveredTransition && !wasAlreadyDelivered) {
@@ -1390,12 +1379,10 @@ export default function AdminPanel() {
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
       console.error('Error detallado de Supabase:', error);
-      alert(`Error al cambiar estado: ${errorMessage}`);
       toast.error(`No se pudo actualizar el estado: ${errorMessage}`);
       if (original) {
         setOrders((prev) => prev.map((item) => (item.id === order.id ? original : item)));
       }
-      setActionError(`No se pudo actualizar el pedido: ${errorMessage}`);
     }
   };
 
@@ -1421,7 +1408,6 @@ export default function AdminPanel() {
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
       console.error('Error detallado de Supabase:', error);
-      alert(`Error al asignar repartidor: ${errorMessage}`);
       toast.error(`No se pudo asignar el repartidor: ${errorMessage}`);
       if (original) {
         setOrders((prev) => prev.map((item) => (item.id === order.id ? original : item)));
@@ -1455,7 +1441,6 @@ export default function AdminPanel() {
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
       console.error('Error detallado de Supabase:', error);
-      alert(`Error al enviar pedido: ${errorMessage}`);
       toast.error(`No se pudo asignar el repartidor. Revirtiendo... ${errorMessage}`);
       if (original) {
         setOrders((prev) => prev.map((item) => (item.id === order.id ? original : item)));
@@ -1689,13 +1674,6 @@ export default function AdminPanel() {
           </section>
           </div>
 
-          {actionError ? (
-            <div role="alert" className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900 shadow-sm">
-              <span>{actionError}</span>
-              <button type="button" onClick={() => setActionError('')} aria-label="Cerrar mensaje de error" className="min-h-7 shrink-0 rounded-lg px-2 text-red-800 hover:bg-red-100">×</button>
-            </div>
-          ) : null}
-
           {showDriverModal ? (
             <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-100 px-3 py-4 sm:px-6 sm:py-6">
               <div className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl sm:p-6">
@@ -1836,17 +1814,14 @@ export default function AdminPanel() {
                   </div>
 
                   {selectedOrderIds.length > 0 ? (
-                    <div className="rounded-2xl border border-slate-800 bg-slate-950/90 px-4 py-3 text-sm text-slate-200">
-                      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                        <span>{selectedOrderIds.length} pedidos seleccionados</span>
-                        <button
-                          type="button"
-                          onClick={handleDeleteSelectedOrders}
-                          className="inline-flex items-center rounded-2xl bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500"
-                        >
-                          🗑️ Eliminar seleccionados
-                        </button>
-                      </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleDeleteSelectedOrders}
+                        className="inline-flex min-h-9 items-center rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                      >
+                        🗑️ Eliminar seleccionados ({selectedOrderIds.length})
+                      </button>
                     </div>
                   ) : null}
                 </div>

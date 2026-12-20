@@ -265,16 +265,6 @@ textarea {
   border-left-color: var(--admin-brand) !important;
 }
 
-#admin-dashboard [role="alert"] {
-  background-color: #fef2f2 !important;
-  border-color: #fca5a5 !important;
-  color: #7f1d1d !important;
-}
-
-#admin-dashboard [role="alert"] [class*="text-red-"] {
-  color: #991b1b !important;
-}
-
 .admin-new-order-pulse {
   animation: admin-new-order-pulse 1.8s ease-in-out infinite;
 }
