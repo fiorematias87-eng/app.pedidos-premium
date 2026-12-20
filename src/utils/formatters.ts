@@ -5,6 +5,11 @@ export const formatCurrency = (amount: number, currency: string = 'USD'): string
     }).format(amount);
 };
 
+export const mergeStoreDescription = (description?: string | null, subtitle?: string | null): string => {
+    const parts = [description?.trim(), subtitle?.trim()].filter((part): part is string => Boolean(part));
+    return [...new Set(parts)].join(', ');
+};
+
 export const parseNumericAmount = (value: unknown): number => {
     const normalized = String(value ?? '').trim().replace(/[^\d,.-]/g, '').replace(',', '.');
     const parsed = Number.parseFloat(normalized);

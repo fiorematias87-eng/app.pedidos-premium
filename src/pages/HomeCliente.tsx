@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
 import { supabase } from '../lib/supabase';
 import type { Categoria, Producto, TiendaConfig, VarianteProducto } from '../types/delivery';
+import { mergeStoreDescription } from '../utils/formatters';
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('es-AR', {
@@ -84,11 +85,12 @@ export default function HomeCliente() {
 
   function normalizeTiendaConfig(raw: any): TiendaConfig | null {
     if (!raw) return null;
+    const storeDescription = mergeStoreDescription(raw.descripcion, raw.subtitulo);
     return {
       id: raw.id || 'store',
       nombre: raw.nombre || raw.nombre_tienda || '',
-      descripcion: raw.descripcion || raw.subtitulo || '',
-      subtitulo: raw.subtitulo || raw.descripcion || '',
+      descripcion: storeDescription,
+      subtitulo: storeDescription,
       direccion: raw.direccion || '',
       telefono: raw.telefono || raw.phone || '',
       logo_url: raw.logo_url || raw.logo || '',
@@ -588,7 +590,6 @@ export default function HomeCliente() {
               <motion.div style={{ opacity: headerOpacity }} className="flex min-w-0 flex-col items-center px-4 pb-3 pt-14 text-center">
                 <h1 className="break-words text-3xl font-bold text-white sm:text-4xl">{config?.nombre || 'Lo de Fiore'}</h1>
                 <p className="mt-1 text-sm text-slate-300 sm:text-base">{config?.subtitulo || config?.descripcion || 'Rotisería y Comidas'}</p>
-                {config?.descripcion ? <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-300">{config.descripcion}</p> : null}
                 <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
                   <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-[#d4af37]" />{config?.direccion || 'Río Dulce 657, Florencio Varela'}</span>
                   <span className="inline-flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /><span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />Horario de hoy: {config?.hora_apertura || '19:00'} hs a {config?.hora_cierre || '23:00'} hs</span>
