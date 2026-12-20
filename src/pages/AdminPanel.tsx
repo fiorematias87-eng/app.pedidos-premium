@@ -1712,22 +1712,10 @@ export default function AdminPanel() {
   const activeRepartidores = repartidores.filter((driver) => driver.activo !== false && driver.estado !== 'inactivo');
 
   return (
-    <div id="admin-dashboard" className="min-h-dvh overflow-x-clip bg-slate-100 text-slate-800">
+    <div id="admin-dashboard" className="min-h-dvh overflow-x-clip bg-[#0f172a] text-slate-100">
       <style>{`
-        #admin-dashboard { color: #1f2937; }
-        #admin-dashboard [class*="bg-slate-950"],
-        #admin-dashboard [class*="bg-slate-900"],
-        #admin-dashboard [class*="bg-slate-800"] { background-color: #fff !important; }
-        #admin-dashboard [class*="border-slate-"] { border-color: #e5e7eb !important; }
-        #admin-dashboard [class*="text-white"] { color: #1f2937 !important; }
-        #admin-dashboard [class*="text-white"][class*="bg-"]:not([class*="bg-slate-950"]):not([class*="bg-slate-900"]):not([class*="bg-slate-800"]) { color: #fff !important; }
-        #admin-dashboard [class*="text-slate-200"],
-        #admin-dashboard [class*="text-slate-300"],
-        #admin-dashboard [class*="text-slate-400"] { color: #4b5563 !important; }
+        #admin-dashboard { color: #f1f5f9; }
         #admin-dashboard button { min-height: 48px; }
-        #admin-dashboard input,
-        #admin-dashboard textarea,
-        #admin-dashboard select { border-color: #d1d5db !important; background-color: #fff !important; color: #1f2937 !important; }
         #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 10rem; }
         #admin-dashboard [data-primary-action][data-compact-action] { min-height: 3rem !important; height: 3rem; width: 4.75rem; }
         @media (max-width: 1023px) {
@@ -2248,7 +2236,7 @@ export default function AdminPanel() {
             <div className="flex w-full max-w-xs flex-col items-center justify-center rounded-xl border border-gray-700/50 bg-gray-800/40 p-5 text-center backdrop-blur-sm sm:mt-4">
               <h3 className="text-sm font-semibold text-gray-200 mb-1">QR de tu Tienda</h3>
               <p className="text-[11px] text-gray-400 mb-4 font-normal">Pon este código en tus mesas o folletos para que los clientes hagan sus pedidos.</p>
-              <div className="bg-white p-3 rounded-lg shadow-inner">
+              <div className="admin-qr-surface rounded-lg bg-white p-3 shadow-inner">
                 <QRCodeSVG value={urlTienda} size={160} title="QR Tienda" />
               </div>
               <span className="text-[10px] text-brand-500 font-medium mt-3 break-all max-w-[220px] select-all cursor-pointer">

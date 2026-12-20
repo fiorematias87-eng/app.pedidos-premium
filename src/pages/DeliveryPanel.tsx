@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { pedidosService } from '../services/pedidos.service';
 import { supabase } from '../lib/supabase';
 import { uploadImage } from '../lib/uploadImage';
-import { formatCurrency } from '../utils/formatters';
+import { calculateCashChange, formatCurrency } from '../utils/formatters';
 import type { Pedido, Repartidor } from '../types/delivery';
 import EmptyState from '../components/common/EmptyState';
 
@@ -386,7 +386,7 @@ export default function DeliveryPanel() {
                                   <p className="font-semibold">{order.metodo_pago === 'efectivo' ? 'Cobro en efectivo' : 'Pago ya realizado'}</p>
                                   <p className="text-slate-300">Total: {formatCurrency(order.total)}</p>
                                   {order.metodo_pago === 'efectivo' ? (
-                                    <p className="text-slate-200">Vuelto: {formatCurrency(Math.max(0, Number(order.paga_con || '0') - order.total))}</p>
+                                    <p className="text-slate-200">Vuelto: {formatCurrency(calculateCashChange(order.paga_con, order.subtotal, order.costo_envio))}</p>
                                   ) : (
                                     <p className="text-slate-200">Transferencia / Mercado Pago</p>
                                   )}

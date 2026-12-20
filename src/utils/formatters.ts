@@ -5,6 +5,15 @@ export const formatCurrency = (amount: number, currency: string = 'USD'): string
     }).format(amount);
 };
 
+export const parseNumericAmount = (value: unknown): number => {
+    const normalized = String(value ?? '').trim().replace(/[^\d,.-]/g, '').replace(',', '.');
+    const parsed = Number.parseFloat(normalized);
+    return Number.isFinite(parsed) ? parsed : 0;
+};
+
+export const calculateCashChange = (pagaCon: unknown, subtotal: unknown, envio: unknown): number =>
+    Math.max(0, parseNumericAmount(pagaCon) - parseNumericAmount(subtotal) - parseNumericAmount(envio));
+
 export const formatDate = (date: Date, options?: Intl.DateTimeFormatOptions): string => {
     return new Intl.DateTimeFormat('en-US', options).format(date);
 };

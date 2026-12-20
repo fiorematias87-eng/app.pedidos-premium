@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { Pedido, Repartidor } from '../../types/delivery';
+import { calculateCashChange, parseNumericAmount } from '../../utils/formatters';
 
 type OrderCardProps = {
   order: Pedido;
@@ -96,19 +97,19 @@ export default function OrderCard({
             <span className="text-right text-slate-200">
               {order.metodo_pago === 'efectivo' ? 'Efectivo' : 'Transferencia'}
             </span>
-            {order.metodo_pago === 'efectivo' && order.paga_con ? (
+            {order.metodo_pago === 'efectivo' ? (
               <>
                 <span>Paga con</span>
-                <span className="text-right text-slate-200">{formatCurrency(Number(order.paga_con))}</span>
+                <span className="text-right text-slate-200">{formatCurrency(parseNumericAmount(order.paga_con))}</span>
               </>
             ) : null}
             <span className="font-semibold text-slate-100">Total</span>
             <span className="text-right font-semibold text-amber-400">{formatCurrency(order.total)}</span>
-            {order.metodo_pago === 'efectivo' && order.paga_con ? (
+            {order.metodo_pago === 'efectivo' ? (
               <>
                 <span>Cambio</span>
                 <span className="text-right text-slate-200">
-                  {formatCurrency(Math.max(0, Number(order.paga_con) - order.total))}
+                  {formatCurrency(calculateCashChange(order.paga_con, order.subtotal, order.costo_envio))}
                 </span>
               </>
             ) : null}

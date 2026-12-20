@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, ChevronDown, Clock3, Inbox, MapPin, Search, Truck } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Pedido, Repartidor } from '../../types/delivery';
+import { calculateCashChange, parseNumericAmount } from '../../utils/formatters';
 
 type KanbanOrdersProps = {
   orders: Pedido[];
@@ -126,8 +127,8 @@ function OrderDetails({
         <span>Subtotal: {formatCurrency(Number(order.subtotal || 0))}</span>
         <span>Pago: {order.metodo_pago === 'efectivo' ? 'Efectivo' : 'Transferencia'}</span>
         <span>Envío: {formatCurrency(Number(order.costo_envio || 0))}</span>
-        {order.metodo_pago === 'efectivo' && order.paga_con ? <span>Paga con: {formatCurrency(Number(order.paga_con))}</span> : null}
-        {order.metodo_pago === 'efectivo' && order.paga_con ? <span>Cambio: {formatCurrency(Math.max(0, Number(order.paga_con) - order.total))}</span> : null}
+        {order.metodo_pago === 'efectivo' ? <span>Paga con: {formatCurrency(parseNumericAmount(order.paga_con))}</span> : null}
+        {order.metodo_pago === 'efectivo' ? <span>Cambio: {formatCurrency(calculateCashChange(order.paga_con, order.subtotal, order.costo_envio))}</span> : null}
         {order.estado === 'en_camino' ? <span>Repartidor: {getAssignedDriverName(order)}</span> : null}
       </div>
 

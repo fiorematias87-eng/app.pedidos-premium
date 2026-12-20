@@ -51,11 +51,11 @@ export default function AdminLoginPage() {
       <div className="w-full max-w-md overflow-hidden rounded-[28px] border border-slate-800 bg-slate-900/90 shadow-[0_30px_80px_rgba(15,23,42,0.75)] backdrop-blur">
         <div className="border-b border-slate-800 bg-slate-950/70 px-6 py-5">
           <div className="flex items-center gap-3">
-            <div className="rounded-2xl bg-cyan-500/15 p-3 text-cyan-400">
+            <div className="rounded-2xl bg-[#d4af37]/15 p-3 text-[#d4af37]">
               <ShieldCheck className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-cyan-400">Admin</p>
+              <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-[#d4af37]">Admin</p>
               <h1 className="text-xl font-semibold text-white">Acceso administrativo</h1>
             </div>
           </div>
@@ -64,14 +64,14 @@ export default function AdminLoginPage() {
         <form onSubmit={handleSubmit} className="space-y-5 px-6 py-6">
           <label className="block">
             <span className="mb-2 flex items-center gap-2 text-sm font-medium text-slate-300">
-              <Mail className="h-4 w-4 text-cyan-400" />
+              <Mail className="h-4 w-4 text-[#d4af37]" />
               Correo electrónico
             </span>
             <input
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20"
+              className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
               placeholder="tu@email.com"
               autoComplete="email"
             />
@@ -79,14 +79,14 @@ export default function AdminLoginPage() {
 
           <label className="block">
             <span className="mb-2 flex items-center gap-2 text-sm font-medium text-slate-300">
-              <LockKeyhole className="h-4 w-4 text-cyan-400" />
+              <LockKeyhole className="h-4 w-4 text-[#d4af37]" />
               Contraseña
             </span>
             <input
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20"
+              className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
               placeholder="••••••••"
               autoComplete="current-password"
             />
@@ -95,7 +95,7 @@ export default function AdminLoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-70"
+            className="flex w-full items-center justify-center rounded-2xl bg-[#d4af37] px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {loading ? 'Validando credenciales...' : 'Entrar al panel'}
           </button>

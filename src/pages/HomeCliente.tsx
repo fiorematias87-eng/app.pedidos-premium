@@ -117,6 +117,7 @@ export default function HomeCliente() {
   const productDetailsCarouselRef = useRef<HTMLDivElement>(null);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
+  const [cashAmount, setCashAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [misPuntos, setMisPuntos] = useState(0);
   const [premioAgregado, setPremioAgregado] = useState(false);
@@ -430,6 +431,7 @@ export default function HomeCliente() {
     total: number;
     deliveryMethod: DeliveryMethod;
     paymentMethod: PaymentMethod;
+    cashAmount: string;
     whatsappNumber: string;
   }) => {
     const nombreCliente = params.cliente.trim() || 'Cliente General';
@@ -459,7 +461,7 @@ export default function HomeCliente() {
         costo_envio: params.envio,
         total: Number(params.total) || 0,
         metodo_pago: params.paymentMethod,
-        paga_con: pagoLabel,
+        paga_con: params.paymentMethod === 'efectivo' ? String(Number.parseFloat(params.cashAmount)) : pagoLabel,
         estado: 'pendiente' as const,
         origen: 'whatsapp' as const,
         repartidor_id: null,
@@ -471,7 +473,10 @@ export default function HomeCliente() {
         const premioDetalle = premio
           ? `\n🎁 ¡PREMIO CANJEADO! 1x ${premio.nombre} ($0)`
           : '';
-        const mensaje = `*NUEVO PEDIDO* 🛒\n\n${detalle}${premioDetalle}\n\n*Subtotal:* $${params.subtotal}\n*Envío:* $${params.envio}\n*Total:* $${params.total}\n\n*Datos:*\nNombre: ${nombreCliente}\nTeléfono: ${telefonoCliente}\nDirección: ${direccionCliente}${params.entre_calles ? `\nEntre calles: ${params.entre_calles}` : ''}\nEntrega: ${tipoEntrega}\nPago: ${pagoLabel}\n\nNotas: ${params.notas || 'N/A'}\n\n📍 Sigue la preparación y el mapa de tu repartidor en tiempo real aquí:\n${window.location.origin}/pedido/${pedidoId}`;
+        const pagoDetalle = params.paymentMethod === 'efectivo'
+          ? `${pagoLabel}\nPaga con: ${formatCurrency(Number.parseFloat(params.cashAmount))}`
+          : pagoLabel;
+        const mensaje = `*NUEVO PEDIDO* 🛒\n\n${detalle}${premioDetalle}\n\n*Subtotal:* $${params.subtotal}\n*Envío:* $${params.envio}\n*Total:* $${params.total}\n\n*Datos:*\nNombre: ${nombreCliente}\nTeléfono: ${telefonoCliente}\nDirección: ${direccionCliente}${params.entre_calles ? `\nEntre calles: ${params.entre_calles}` : ''}\nEntrega: ${tipoEntrega}\nPago: ${pagoDetalle}\n\nNotas: ${params.notas || 'N/A'}\n\n📍 Sigue la preparación y el mapa de tu repartidor en tiempo real aquí:\n${window.location.origin}/pedido/${pedidoId}`;
         return `https://api.whatsapp.com/send?phone=${params.whatsappNumber}&text=${encodeURIComponent(mensaje)}`;
       },
     };
@@ -500,6 +505,10 @@ export default function HomeCliente() {
         toast.error('Por favor, ingresa tu dirección de entrega.');
         return;
       }
+      if (paymentMethod === 'efectivo' && (!cashAmount.trim() || !Number.isFinite(Number.parseFloat(cashAmount)))) {
+        toast.error('Ingresa con cuánto vas a pagar en efectivo.');
+        return;
+      }
 
       const num = sanitizeWhatsAppPhone(config?.telefono || '');
       if (!num) {
@@ -519,6 +528,7 @@ export default function HomeCliente() {
         total,
         deliveryMethod,
         paymentMethod,
+        cashAmount,
         whatsappNumber: num,
       });
 
@@ -936,6 +946,22 @@ export default function HomeCliente() {
                         </div>
 
                         <form onSubmit={handleCheckout} className="space-y-4">
+                          {paymentMethod === 'efectivo' ? (
+                            <label className="block space-y-2 text-sm text-slate-300">
+                              <span>¿Con cuánto pagás?</span>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                required
+                                value={cashAmount}
+                                onChange={(event) => setCashAmount(event.target.value.replace(/\D/g, ''))}
+                                className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#d4af37]/60"
+                                placeholder="Ej: 6000"
+                              />
+                            </label>
+                          ) : null}
+
                           <div className="grid gap-3 sm:grid-cols-2">
                             <input value={cliente} onChange={(e) => setCliente(e.target.value)} className="rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#d4af37]/60" placeholder="Tu nombre" />
                             <input value={telefono} onChange={(e) => setTelefono(e.target.value)} className="rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#d4af37]/60" placeholder="Teléfono" />
@@ -969,7 +995,7 @@ export default function HomeCliente() {
                             <div className="mt-3 flex items-center justify-between border-t border-[#d4af37]/20 pt-3 text-base font-semibold text-white"><span>Total</span><span>{formatCurrency(total)}</span></div>
                           </div>
 
-                          <button type="button" disabled={submitting || isStoreClosed} onClick={() => void handleEnviarWhatsApp()} className="w-full rounded-3xl bg-[#d4af37] px-5 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-[#d4af37]/10 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-70">
+                          <button type="submit" disabled={submitting || isStoreClosed} className="w-full rounded-3xl bg-[#d4af37] px-5 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-[#d4af37]/10 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-70">
                             {submitting ? 'Procesando...' : isStoreClosed ? 'Local cerrado' : 'Enviar pedido por WhatsApp 📲'}
                           </button>
                         </form>
