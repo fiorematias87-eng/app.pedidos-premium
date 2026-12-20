@@ -9,13 +9,12 @@ import { QRCodeSVG } from 'qrcode.react';
 import TicketComanda from '../components/admin/TicketComanda';
 import KanbanOrders from '../components/admin/KanbanOrders';
 import type { Categoria, EstadoPedido, Pedido, Producto, Repartidor, TiendaConfig, VarianteProducto } from '../types/delivery';
-import { mergeStoreDescription } from '../utils/formatters';
 
 const initialConfig: TiendaConfig = {
   id: 'store',
   nombre: 'Lo de Fiore',
   descripcion: 'Rotisería y Comidas',
-  subtitulo: 'Rotisería y Comidas',
+  subtitulo: '',
   direccion: 'Río Dulce 657, Florencio Varela',
   telefono: '1122334455',
   banco: 'Santander',
@@ -33,12 +32,11 @@ const initialConfig: TiendaConfig = {
 
 function normalizeTiendaConfig(raw: any): TiendaConfig {
   if (!raw) return initialConfig;
-  const storeDescription = mergeStoreDescription(raw.descripcion, raw.subtitulo);
   return {
     id: raw.id || 'store',
     nombre: raw.nombre || raw.nombre_tienda || raw.nombre_tienda || '',
-    descripcion: storeDescription,
-    subtitulo: storeDescription,
+    descripcion: raw.descripcion || '',
+    subtitulo: raw.subtitulo || '',
     direccion: raw.direccion || '',
     telefono: raw.telefono || raw.phone || '',
     logo_url: raw.logo_url || raw.logo || '',
@@ -624,9 +622,13 @@ function StoreDataSection({
               Nombre del local
               <input value={config.nombre} onChange={(event) => setConfig((prev) => ({ ...prev, nombre: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Nombre del local" />
             </label>
-            <label className="space-y-2 text-sm font-medium text-slate-700 md:col-span-2">
-              Descripción / Rubro del local
-              <input value={config.subtitulo || ''} onChange={(event) => setConfig((prev) => ({ ...prev, descripcion: event.target.value, subtitulo: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Ej: Rotisería, Pizzas & Empanadas" />
+            <label className="space-y-2 text-sm font-medium text-slate-700">
+              Descripción
+              <input value={config.descripcion || ''} onChange={(event) => setConfig((prev) => ({ ...prev, descripcion: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Ej: Rotisería" />
+            </label>
+            <label className="space-y-2 text-sm font-medium text-slate-700">
+              Rubro del local
+              <input value={config.subtitulo || ''} onChange={(event) => setConfig((prev) => ({ ...prev, subtitulo: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Ej: Pizzas & Empanadas" />
             </label>
             <label className="space-y-2 text-sm font-medium text-slate-700">
               Teléfono
