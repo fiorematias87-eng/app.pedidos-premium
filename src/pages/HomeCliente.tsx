@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Banknote, Clock, Copy, CreditCard, Home, MapPin, Plus, Search, ShoppingBag, ShoppingCart, Store, Truck, X } from 'lucide-react';
+import { ArrowLeft, Banknote, Clock, Copy, CreditCard, MapPin, Plus, Search, ShoppingCart, Store, Truck, X } from 'lucide-react';
 import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -770,16 +770,6 @@ export default function HomeCliente() {
               </motion.div>
             ) : null}
           </AnimatePresence>
-          <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-[#d4af37]/15 bg-[#111827]/95 backdrop-blur">
-            <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
-              <button className="flex flex-1 flex-col items-center gap-1 text-sm text-[#d4af37]"><Home className="h-5 w-5" />Menú</button>
-              <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="flex flex-1 flex-col items-center gap-1 text-sm text-slate-300 disabled:cursor-not-allowed disabled:opacity-50">
-                <ShoppingBag className="h-5 w-5" />Carrito
-                {cart.length ? <span className="rounded-full bg-[#d4af37] px-2 py-0.5 text-[10px] font-semibold text-slate-950">{cart.reduce((sum, item) => sum + item.cantidad, 0)}</span> : null}
-              </button>
-            </div>
-          </div>
-
           {isCartOpen ? (
             <div className="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm" onClick={() => setIsCartOpen(false)}>
               <div className="absolute inset-0 overflow-y-auto bg-[#0f172a] p-4 sm:p-6" onClick={(event) => event.stopPropagation()}>
