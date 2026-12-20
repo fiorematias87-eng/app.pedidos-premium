@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Sparkles, Tags, Truck, Plus, X } from 'lucide-react';
+import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -195,8 +195,11 @@ function ProductSection({
   handleNuevoProductoBtn,
 }: ProductSectionProps) {
   const [productTab, setProductTab] = useState<'list' | 'create'>('list');
-  const [newVariantDraft, setNewVariantDraft] = useState<VarianteProducto | null>(null);
-  const [newVariantPhotoFile, setNewVariantPhotoFile] = useState<File | null>(null);
+  const [variantDraft, setVariantDraft] = useState<VarianteProducto | null>(null);
+  const [variantPhotoFile, setVariantPhotoFile] = useState<File | null>(null);
+  const [variantPhotoRemoved, setVariantPhotoRemoved] = useState(false);
+  const [expandedVariantId, setExpandedVariantId] = useState<string | null>(null);
+  const [variantModalViewport, setVariantModalViewport] = useState<{ height: number; offsetTop: number } | null>(null);
   const isEditing = Boolean(editingProductId || editingProduct?.id);
   const formTitle = isEditing ? 'Editar producto' : 'Nuevo producto';
   const activeProduct = isEditing
@@ -239,20 +242,58 @@ function ProductSection({
     const sourceFile = variantImageFiles[source.id];
     if (sourceFile) setVariantImageFiles((previous) => ({ ...previous, [duplicate.id]: sourceFile }));
   };
-  const saveNewVariant = (event: React.FormEvent) => {
+  const openNewVariant = () => {
+    if (activeVariants.length >= 6) return;
+    setVariantDraft({ id: createVariantId(), nombre: '', precio: 0, descripcion: '', foto: '', categoria: '' });
+    setVariantPhotoFile(null);
+    setVariantPhotoRemoved(false);
+  };
+  const openEditVariant = (variant: VarianteProducto) => {
+    setVariantDraft({ ...variant });
+    setVariantPhotoFile(variantImageFiles[variant.id] || null);
+    setVariantPhotoRemoved(false);
+  };
+  const saveVariantDraft = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!newVariantDraft || !newVariantDraft.nombre.trim()) return;
-    updateActiveProduct({ variantes: [...activeVariants, newVariantDraft] });
-    if (newVariantPhotoFile) {
-      setVariantImageFiles((previous) => ({ ...previous, [newVariantDraft.id]: newVariantPhotoFile }));
+    if (!variantDraft || !variantDraft.nombre.trim()) return;
+    const isExistingVariant = activeVariants.some((variant) => variant.id === variantDraft.id);
+    if (isExistingVariant) {
+      updateVariant(variantDraft.id, variantDraft);
+    } else {
+      updateActiveProduct({ variantes: [...activeVariants, variantDraft] });
     }
-    setNewVariantDraft(null);
-    setNewVariantPhotoFile(null);
+    if (variantPhotoFile) {
+      setVariantImageFiles((previous) => ({ ...previous, [variantDraft.id]: variantPhotoFile }));
+    } else if (variantPhotoRemoved) {
+      setVariantImageFiles((previous) => {
+        const next = { ...previous };
+        delete next[variantDraft.id];
+        return next;
+      });
+    }
+    setExpandedVariantId(variantDraft.id);
+    setVariantDraft(null);
+    setVariantPhotoFile(null);
+    setVariantPhotoRemoved(false);
   };
-  const cancelNewVariant = () => {
-    setNewVariantDraft(null);
-    setNewVariantPhotoFile(null);
+  const cancelVariantEdit = () => {
+    setVariantDraft(null);
+    setVariantPhotoFile(null);
+    setVariantPhotoRemoved(false);
   };
+
+  useEffect(() => {
+    if (!variantDraft || !window.visualViewport) return;
+    const viewport = window.visualViewport;
+    const updateViewport = () => setVariantModalViewport({ height: viewport.height, offsetTop: viewport.offsetTop });
+    updateViewport();
+    viewport.addEventListener('resize', updateViewport);
+    viewport.addEventListener('scroll', updateViewport);
+    return () => {
+      viewport.removeEventListener('resize', updateViewport);
+      viewport.removeEventListener('scroll', updateViewport);
+    };
+  }, [Boolean(variantDraft)]);
 
   const productEditor = (
     <div className="rounded-2xl border border-orange-200 bg-white p-4 shadow-sm">
@@ -327,88 +368,63 @@ function ProductSection({
           {editingProductFile ? <div className="mt-2 text-sm text-slate-700">Archivo seleccionado. Se cargará al guardar.</div> : null}
           {(currentProductImage || activeProduct.imagen_url) ? <ProductThumbnail imageUrl={currentProductImage || activeProduct.imagen_url} name={activeProduct.nombre || 'Producto'} className="mt-3 h-24 w-24" /> : null}
         </label>
-        <section className="space-y-3 rounded-xl border border-orange-200 bg-orange-50/50 p-3 sm:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h4 className="text-sm font-bold text-slate-900">Variantes (opcional) - Multiuso</h4>
-              <p className="text-xs text-slate-600">Hasta 6 opciones. Sin foto, la variante se ofrece como texto.</p>
+        <section className="min-w-0 space-y-2 rounded-xl border border-orange-200 bg-orange-50/50 p-3 sm:col-span-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h4 className="text-sm font-bold text-slate-900">Variantes (opcional)</h4>
+              <p className="text-xs text-slate-600">Hasta 6 opciones</p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setNewVariantDraft({ id: createVariantId(), nombre: '', precio: 0, descripcion: '', foto: '', categoria: '' });
-                setNewVariantPhotoFile(null);
-              }}
-              disabled={activeVariants.length >= 6}
-              className="min-h-10 rounded-lg bg-orange-700 px-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
-            >
+            <button type="button" onClick={openNewVariant} disabled={activeVariants.length >= 6} data-compact-action className="shrink-0 rounded-lg bg-orange-700 px-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
               + Agregar variante
             </button>
           </div>
-          {activeVariants.map((variant, index) => (
-            <div key={variant.id} className="space-y-3 rounded-xl border border-slate-200 bg-white p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-orange-800">Variante {index + 1}</p>
-                <div className="flex flex-wrap gap-1">
-                  <button type="button" onClick={() => moveVariant(index, -1)} disabled={index === 0} aria-label="Subir variante" className="min-h-9 rounded-lg border border-slate-300 px-2 text-xs text-slate-700 disabled:opacity-40">Subir</button>
-                  <button type="button" onClick={() => moveVariant(index, 1)} disabled={index === activeVariants.length - 1} aria-label="Bajar variante" className="min-h-9 rounded-lg border border-slate-300 px-2 text-xs text-slate-700 disabled:opacity-40">Bajar</button>
-                  <button type="button" onClick={() => duplicateVariant(index)} disabled={activeVariants.length >= 6} className="min-h-9 rounded-lg border border-orange-300 px-2 text-xs font-semibold text-orange-800 disabled:opacity-40">Duplicar</button>
-                  <button type="button" onClick={() => removeVariant(variant.id)} className="min-h-9 rounded-lg border border-red-200 px-2 text-xs font-semibold text-red-700">Eliminar</button>
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1 text-xs font-medium text-slate-700">
-                  Nombre
-                  <input value={variant.nombre} onChange={(e) => updateVariant(variant.id, { nombre: e.target.value })} className="min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" placeholder="Ej: Doble carne" />
-                </label>
-                <label className="space-y-1 text-xs font-medium text-slate-700">
-                  Precio
-                  <input type="number" min="0" step="any" value={variant.precio} onChange={(e) => updateVariant(variant.id, { precio: e.target.value === '' ? 0 : Number(e.target.value) })} className="min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" />
-                </label>
-                <label className="space-y-1 text-xs font-medium text-slate-700 sm:col-span-2">
-                  Descripción opcional
-                  <textarea value={variant.descripcion || ''} onChange={(e) => updateVariant(variant.id, { descripcion: e.target.value })} className="min-h-20 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-                </label>
-                <label className="space-y-1 text-xs font-medium text-slate-700">
-                  Categoría opcional
-                  <input value={variant.categoria || ''} onChange={(e) => updateVariant(variant.id, { categoria: e.target.value })} className="min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" placeholder="Ej: Combo familiar" />
-                </label>
-                <div className="space-y-2 text-xs font-medium text-slate-700">
-                  <label className="block space-y-1">
-                    Foto opcional
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) setVariantImageFiles((previous) => ({ ...previous, [variant.id]: file }));
-                        e.currentTarget.value = '';
-                      }}
-                      className="block w-full text-sm"
-                    />
-                  </label>
-                  {variantImageFiles[variant.id] ? <p className="text-slate-600">Se cargará: {variantImageFiles[variant.id].name}</p> : null}
-                  {variant.foto && !variantImageFiles[variant.id] ? <ProductThumbnail imageUrl={variant.foto} name={variant.nombre || 'Variante'} className="h-16 w-16" /> : null}
-                  {variant.foto || variantImageFiles[variant.id] ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setVariantImageFiles((previous) => {
-                          const next = { ...previous };
-                          delete next[variant.id];
-                          return next;
-                        });
-                        updateVariant(variant.id, { foto: '' });
-                      }}
-                      className="min-h-9 rounded-lg border border-slate-300 px-3 text-xs text-slate-700"
-                    >
-                      Quitar foto
-                    </button>
-                  ) : <p className="text-slate-500">Solo texto</p>}
-                </div>
-              </div>
+          {activeVariants.length ? (
+            <div className="overflow-hidden rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
+              {activeVariants.map((variant, index) => {
+                const isExpanded = expandedVariantId === variant.id;
+                const hasPhoto = Boolean(variant.foto || variantImageFiles[variant.id]);
+                return (
+                  <article key={variant.id} className="min-w-0">
+                    <div className="flex min-w-0 items-center gap-1.5 px-2 py-1">
+                      <button
+                        type="button"
+                        data-variant-toggle
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedVariantId((current) => current === variant.id ? null : variant.id)}
+                        className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-1 text-left hover:bg-slate-50"
+                      >
+                        <span className="min-w-0 truncate text-sm font-semibold text-slate-900">{variant.nombre || `Variante ${index + 1}`}</span>
+                        <span className="shrink-0 text-sm font-semibold text-slate-700">{formatCurrency(Number(variant.precio) || 0)}</span>
+                        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                      </button>
+                      <button type="button" data-compact-action onClick={() => openEditVariant(variant)} aria-label={`Editar ${variant.nombre || `variante ${index + 1}`}`} title="Editar" className="flex w-8 items-center justify-center rounded-md border border-slate-300 text-slate-700 hover:bg-orange-50">
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button type="button" data-compact-action onClick={() => removeVariant(variant.id)} aria-label={`Borrar ${variant.nombre || `variante ${index + 1}`}`} title="Borrar" className="flex w-8 items-center justify-center rounded-md border border-red-200 text-red-700 hover:bg-red-50">
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    {isExpanded ? (
+                      <div className="grid min-w-0 gap-2 border-t border-slate-100 bg-slate-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                        <div className="min-w-0 space-y-1 text-xs text-slate-600">
+                          <p className="break-words"><span className="font-semibold text-slate-800">Descripción:</span> {variant.descripcion?.trim() || 'Sin descripción'}</p>
+                          {variant.categoria?.trim() ? <p className="break-words"><span className="font-semibold text-slate-800">Categoría:</span> {variant.categoria}</p> : null}
+                          {variantImageFiles[variant.id] ? <p className="break-all">Foto nueva: {variantImageFiles[variant.id].name}</p> : null}
+                          {hasPhoto ? <p className="font-medium text-orange-800">Tiene foto</p> : <p>Sin foto</p>}
+                        </div>
+                        {variant.foto && !variantImageFiles[variant.id] ? <ProductThumbnail imageUrl={variant.foto} name={variant.nombre || 'Variante'} className="h-14 w-14" /> : null}
+                        <div className="flex flex-wrap gap-1 sm:col-span-2">
+                          <button type="button" data-compact-action onClick={() => moveVariant(index, -1)} disabled={index === 0} aria-label="Subir variante" className="rounded-md border border-slate-300 px-2 text-[11px] text-slate-700 disabled:opacity-40">Subir</button>
+                          <button type="button" data-compact-action onClick={() => moveVariant(index, 1)} disabled={index === activeVariants.length - 1} aria-label="Bajar variante" className="rounded-md border border-slate-300 px-2 text-[11px] text-slate-700 disabled:opacity-40">Bajar</button>
+                          <button type="button" data-compact-action onClick={() => duplicateVariant(index)} disabled={activeVariants.length >= 6} className="rounded-md border border-orange-300 px-2 text-[11px] font-semibold text-orange-800 disabled:opacity-40">Duplicar</button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
             </div>
-          ))}
+          ) : <p className="rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500">Todavía no hay variantes.</p>}
         </section>
         <button
           onClick={(e) => void handleSaveProducto(e)}
@@ -425,28 +441,32 @@ function ProductSection({
 
   return (
     <div className="space-y-4">
-      {newVariantDraft ? (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={cancelNewVariant}>
+      {variantDraft ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-4"
+          style={variantModalViewport ? { top: `${variantModalViewport.offsetTop}px`, bottom: 'auto', height: `${variantModalViewport.height}px` } : undefined}
+          onClick={cancelVariantEdit}
+        >
           <form
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-variant-title"
-            onSubmit={saveNewVariant}
+            onSubmit={saveVariantDraft}
             onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-lg space-y-4 rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:rounded-3xl"
+            style={variantModalViewport ? { maxHeight: `${Math.max(120, variantModalViewport.height - 24)}px` } : undefined}
+            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full min-w-0 max-w-lg space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl sm:space-y-4 sm:rounded-3xl sm:p-5"
           >
             <div>
-              <h3 id="new-variant-title" className="text-lg font-bold text-slate-950">Nueva variante</h3>
-              <p className="mt-1 text-sm text-slate-600">Completá la opción y guardala para agregarla al producto.</p>
+              <h3 id="new-variant-title" className="text-lg font-bold text-slate-950">{activeVariants.some((variant) => variant.id === variantDraft.id) ? 'Editar variante' : 'Nueva variante'}</h3>
+              <p className="mt-1 text-sm text-slate-600">Completá los datos de esta opción.</p>
             </div>
             <label className="block space-y-1 text-sm font-medium text-slate-700">
               Nombre
               <input
-                autoFocus
                 required
-                value={newVariantDraft.nombre}
-                onChange={(event) => setNewVariantDraft((current) => current ? { ...current, nombre: event.target.value } : current)}
-                className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-100"
+                value={variantDraft.nombre}
+                onChange={(event) => setVariantDraft((current) => current ? { ...current, nombre: event.target.value } : current)}
+                className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3 text-base text-slate-950 outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-100"
                 placeholder="Ej: Doble carne"
               />
             </label>
@@ -457,35 +477,56 @@ function ProductSection({
                 min="0"
                 step="any"
                 required
-                value={newVariantDraft.precio}
-                onChange={(event) => setNewVariantDraft((current) => current ? { ...current, precio: event.target.value === '' ? 0 : Number(event.target.value) } : current)}
-                className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-100"
+                value={variantDraft.precio}
+                onChange={(event) => setVariantDraft((current) => current ? { ...current, precio: event.target.value === '' ? 0 : Number(event.target.value) } : current)}
+                className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3 text-base text-slate-950 outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-100"
               />
             </label>
             <label className="block space-y-1 text-sm font-medium text-slate-700">
               Descripción opcional
               <textarea
-                value={newVariantDraft.descripcion || ''}
-                onChange={(event) => setNewVariantDraft((current) => current ? { ...current, descripcion: event.target.value } : current)}
-                className="min-h-20 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-950 outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-100"
+                value={variantDraft.descripcion || ''}
+                onChange={(event) => setVariantDraft((current) => current ? { ...current, descripcion: event.target.value } : current)}
+                className="min-h-20 w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base text-slate-950 outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-100"
               />
             </label>
-            <label className="block space-y-2 text-sm font-medium text-slate-700">
-              Foto opcional
+            <label className="block space-y-1 text-sm font-medium text-slate-700">
+              Categoría opcional
               <input
-                type="file"
-                accept="image/*"
-                onChange={(event) => setNewVariantPhotoFile(event.target.files?.[0] || null)}
-                className="block w-full text-sm"
+                value={variantDraft.categoria || ''}
+                onChange={(event) => setVariantDraft((current) => current ? { ...current, categoria: event.target.value } : current)}
+                className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3 text-base text-slate-950 outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-100"
+                placeholder="Ej: Combo familiar"
               />
-              {newVariantPhotoFile ? <span className="block text-xs text-slate-500">Se cargará: {newVariantPhotoFile.name}</span> : null}
             </label>
+            <div className="min-w-0 space-y-2 text-sm font-medium text-slate-700">
+              <label className="block space-y-1">
+                Foto opcional
+                <input type="file" accept="image/*" onChange={(event) => setVariantPhotoFile(event.target.files?.[0] || null)} className="block w-full min-w-0 text-base" />
+              </label>
+              {variantPhotoFile ? <p className="break-all text-xs text-slate-500">Se cargará: {variantPhotoFile.name}</p> : null}
+              {variantDraft.foto && !variantPhotoRemoved ? <ProductThumbnail imageUrl={variantDraft.foto} name={variantDraft.nombre || 'Variante'} className="h-16 w-16" /> : null}
+              {variantDraft.foto || variantPhotoFile ? (
+                <button
+                  type="button"
+                  data-compact-action
+                  onClick={() => {
+                    setVariantDraft((current) => current ? { ...current, foto: '' } : current);
+                    setVariantPhotoFile(null);
+                    setVariantPhotoRemoved(true);
+                  }}
+                  className="rounded-lg border border-slate-300 px-3 text-xs text-slate-700"
+                >
+                  Quitar foto
+                </button>
+              ) : null}
+            </div>
             <div className="flex justify-end gap-2 pt-1">
-              <button type="button" onClick={cancelNewVariant} className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700">
+              <button type="button" onClick={cancelVariantEdit} className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700">
                 Cancelar
               </button>
               <button type="submit" className="min-h-11 rounded-xl bg-orange-700 px-4 text-sm font-bold text-white">
-                Guardar variante
+                Guardar
               </button>
             </div>
           </form>
@@ -1938,10 +1979,14 @@ export default function AdminPanel() {
   const activeRepartidores = repartidores.filter((driver) => driver.activo !== false && driver.estado !== 'inactivo');
 
   return (
-    <div id="admin-dashboard" className="min-h-dvh overflow-x-clip bg-[#0f172a] text-slate-100">
+    <div id="admin-dashboard" className="min-h-dvh w-full min-w-0 overflow-x-hidden bg-[#0f172a] text-slate-100">
       <style>{`
-        #admin-dashboard { color: #f1f5f9; }
+        #admin-dashboard { color: #f1f5f9; min-width: 0; max-width: 100%; overflow-x: hidden; touch-action: pan-y; }
+        #admin-dashboard button, #admin-dashboard input, #admin-dashboard textarea, #admin-dashboard select, #admin-dashboard img { max-width: 100%; }
         #admin-dashboard button { min-height: 48px; }
+        #admin-dashboard button[data-compact-action] { min-height: 2rem !important; height: 2rem; }
+        #admin-dashboard button[data-variant-toggle] { min-height: 2.5rem !important; height: 2.5rem; }
+        #admin-dashboard input:not([type="checkbox"]), #admin-dashboard textarea, #admin-dashboard select { font-size: 16px !important; }
         #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 10rem; }
         #admin-dashboard [data-primary-action][data-compact-action] { min-height: 3rem !important; height: 3rem; width: 4.75rem; }
         @media (max-width: 1023px) {
