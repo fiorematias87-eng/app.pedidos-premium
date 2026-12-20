@@ -1618,7 +1618,7 @@ export default function AdminPanel() {
       `}</style>
       <div className="w-full max-w-none min-w-0 px-3 py-3 sm:px-6 sm:py-6 lg:py-5 lg:pr-8 lg:pl-64">
         <div className="min-w-0 rounded-3xl border border-orange-100 bg-white p-4 shadow-xl shadow-slate-900/5 sm:rounded-[32px] sm:p-7">
-          <div id="admin-home" className="-mx-4 -mt-4 border-b border-slate-200 bg-white px-3 pb-2 pt-2 sm:-mx-7 sm:-mt-7 sm:px-7 sm:pb-3 sm:pt-5">
+          <div id="admin-home" className="static -mx-4 -mt-4 border-b border-slate-200 bg-white px-3 pb-2 pt-2 sm:-mx-7 sm:-mt-7 sm:px-7 sm:pb-3 sm:pt-5">
           <div className="flex min-w-0 items-center justify-between gap-2 pb-2 sm:gap-3 sm:pb-3">
             <div className="min-w-0 flex-1">
               <h1 className="truncate whitespace-nowrap text-lg font-bold text-slate-950">ComandasYa • Centro de control</h1>
