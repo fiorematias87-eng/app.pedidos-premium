@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Settings, Sparkles, Tags, Truck, UserRound, Wallet, Plus, X } from 'lucide-react';
+import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Sparkles, Tags, Truck, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -195,6 +195,8 @@ function ProductSection({
   handleNuevoProductoBtn,
 }: ProductSectionProps) {
   const [productTab, setProductTab] = useState<'list' | 'create'>('list');
+  const [newVariantDraft, setNewVariantDraft] = useState<VarianteProducto | null>(null);
+  const [newVariantPhotoFile, setNewVariantPhotoFile] = useState<File | null>(null);
   const isEditing = Boolean(editingProductId || editingProduct?.id);
   const formTitle = isEditing ? 'Editar producto' : 'Nuevo producto';
   const activeProduct = isEditing
@@ -236,6 +238,20 @@ function ProductSection({
     updateActiveProduct({ variantes: next });
     const sourceFile = variantImageFiles[source.id];
     if (sourceFile) setVariantImageFiles((previous) => ({ ...previous, [duplicate.id]: sourceFile }));
+  };
+  const saveNewVariant = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!newVariantDraft || !newVariantDraft.nombre.trim()) return;
+    updateActiveProduct({ variantes: [...activeVariants, newVariantDraft] });
+    if (newVariantPhotoFile) {
+      setVariantImageFiles((previous) => ({ ...previous, [newVariantDraft.id]: newVariantPhotoFile }));
+    }
+    setNewVariantDraft(null);
+    setNewVariantPhotoFile(null);
+  };
+  const cancelNewVariant = () => {
+    setNewVariantDraft(null);
+    setNewVariantPhotoFile(null);
   };
 
   const productEditor = (
@@ -319,9 +335,10 @@ function ProductSection({
             </div>
             <button
               type="button"
-              onClick={() => updateActiveProduct({
-                variantes: [...activeVariants, { id: createVariantId(), nombre: '', precio: 0, descripcion: '', foto: '', categoria: '' }],
-              })}
+              onClick={() => {
+                setNewVariantDraft({ id: createVariantId(), nombre: '', precio: 0, descripcion: '', foto: '', categoria: '' });
+                setNewVariantPhotoFile(null);
+              }}
               disabled={activeVariants.length >= 6}
               className="min-h-10 rounded-lg bg-orange-700 px-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -408,6 +425,72 @@ function ProductSection({
 
   return (
     <div className="space-y-4">
+      {newVariantDraft ? (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={cancelNewVariant}>
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-variant-title"
+            onSubmit={saveNewVariant}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-lg space-y-4 rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:rounded-3xl"
+          >
+            <div>
+              <h3 id="new-variant-title" className="text-lg font-bold text-slate-950">Nueva variante</h3>
+              <p className="mt-1 text-sm text-slate-600">Completá la opción y guardala para agregarla al producto.</p>
+            </div>
+            <label className="block space-y-1 text-sm font-medium text-slate-700">
+              Nombre
+              <input
+                autoFocus
+                required
+                value={newVariantDraft.nombre}
+                onChange={(event) => setNewVariantDraft((current) => current ? { ...current, nombre: event.target.value } : current)}
+                className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-100"
+                placeholder="Ej: Doble carne"
+              />
+            </label>
+            <label className="block space-y-1 text-sm font-medium text-slate-700">
+              Precio
+              <input
+                type="number"
+                min="0"
+                step="any"
+                required
+                value={newVariantDraft.precio}
+                onChange={(event) => setNewVariantDraft((current) => current ? { ...current, precio: event.target.value === '' ? 0 : Number(event.target.value) } : current)}
+                className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-100"
+              />
+            </label>
+            <label className="block space-y-1 text-sm font-medium text-slate-700">
+              Descripción opcional
+              <textarea
+                value={newVariantDraft.descripcion || ''}
+                onChange={(event) => setNewVariantDraft((current) => current ? { ...current, descripcion: event.target.value } : current)}
+                className="min-h-20 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-950 outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-100"
+              />
+            </label>
+            <label className="block space-y-2 text-sm font-medium text-slate-700">
+              Foto opcional
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(event) => setNewVariantPhotoFile(event.target.files?.[0] || null)}
+                className="block w-full text-sm"
+              />
+              {newVariantPhotoFile ? <span className="block text-xs text-slate-500">Se cargará: {newVariantPhotoFile.name}</span> : null}
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={cancelNewVariant} className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700">
+                Cancelar
+              </button>
+              <button type="submit" className="min-h-11 rounded-xl bg-orange-700 px-4 text-sm font-bold text-white">
+                Guardar variante
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         <button type="button" onClick={() => setProductTab('list')} className={`min-h-11 rounded-xl px-4 text-sm font-bold ${productTab === 'list' ? 'bg-orange-700 text-white' : 'bg-slate-100 text-slate-700'}`}>Mis Productos</button>
         <button
@@ -481,6 +564,141 @@ function ProductSection({
   );
 }
 
+type StoreDataTab = 'datos' | 'pagos' | 'horarios';
+
+type StoreDataSectionProps = {
+  config: TiendaConfig;
+  setConfig: React.Dispatch<React.SetStateAction<TiendaConfig>>;
+  selectedTab: StoreDataTab;
+  setSelectedTab: React.Dispatch<React.SetStateAction<StoreDataTab>>;
+  saveDatos: () => void;
+  savePagos: () => void;
+  saveHorarios: () => void;
+  savingConfigSection: 'brand' | 'bank' | 'hours' | 'game' | null;
+  uploadingField: string | null;
+  handleUpload: (field: 'logo_url' | 'portada_url', file: File | null) => Promise<void>;
+  storeUrl: string;
+};
+
+function StoreDataSection({
+  config,
+  setConfig,
+  selectedTab,
+  setSelectedTab,
+  saveDatos,
+  savePagos,
+  saveHorarios,
+  savingConfigSection,
+  uploadingField,
+  handleUpload,
+  storeUrl,
+}: StoreDataSectionProps) {
+  const tabs: Array<{ id: StoreDataTab; label: string }> = [
+    { id: 'datos', label: 'Datos' },
+    { id: 'pagos', label: 'Pagos' },
+    { id: 'horarios', label: 'Horarios' },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3" aria-label="Secciones de datos del local">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={selectedTab === tab.id}
+            onClick={() => setSelectedTab(tab.id)}
+            className={`min-h-11 rounded-xl px-5 text-sm font-bold transition ${selectedTab === tab.id ? 'bg-orange-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-orange-50'}`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {selectedTab === 'datos' ? (
+        <div className="space-y-5">
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="space-y-2 text-sm font-medium text-slate-700">
+              Nombre del local
+              <input value={config.nombre} onChange={(event) => setConfig((prev) => ({ ...prev, nombre: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Nombre del local" />
+            </label>
+            <label className="space-y-2 text-sm font-medium text-slate-700">
+              Teléfono
+              <input value={config.telefono || ''} onChange={(event) => setConfig((prev) => ({ ...prev, telefono: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Teléfono" />
+            </label>
+            <label className="space-y-2 text-sm font-medium text-slate-700 md:col-span-2">
+              Dirección
+              <input value={config.direccion || ''} onChange={(event) => setConfig((prev) => ({ ...prev, direccion: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Dirección" />
+            </label>
+            <label className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm font-medium text-slate-700">
+              Logo
+              <input type="file" accept="image/*" onChange={(event) => void handleUpload('logo_url', event.target.files?.[0] || null)} className="block w-full text-sm" />
+              {uploadingField === 'logo_url' ? <span className="block text-xs text-orange-700">Subiendo imagen...</span> : null}
+              {config.logo_url ? <img src={config.logo_url} alt="Vista previa del logo" className="h-20 w-20 rounded-full object-cover" /> : null}
+            </label>
+            <label className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm font-medium text-slate-700">
+              Foto de portada
+              <input type="file" accept="image/*" onChange={(event) => void handleUpload('portada_url', event.target.files?.[0] || null)} className="block w-full text-sm" />
+              {uploadingField === 'portada_url' ? <span className="block text-xs text-orange-700">Subiendo imagen...</span> : null}
+              {config.portada_url ? <img src={config.portada_url} alt="Vista previa de portada" className="h-24 w-full rounded-xl object-cover" /> : null}
+            </label>
+          </div>
+          <button type="button" onClick={saveDatos} disabled={savingConfigSection === 'brand' || Boolean(uploadingField)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-orange-700 px-5 text-sm font-bold text-white disabled:cursor-wait disabled:opacity-60">
+            {savingConfigSection === 'brand' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar datos'}
+          </button>
+          <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center">
+            <div className="admin-qr-surface w-fit rounded-lg bg-white p-3 shadow-inner">
+              <QRCodeSVG value={storeUrl} size={112} title="QR de la tienda" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">QR de tu tienda</h3>
+              <p className="mt-1 text-xs text-slate-600">Compartí este código para que tus clientes puedan hacer pedidos.</p>
+              <p className="mt-2 break-all text-xs text-slate-500">{storeUrl}</p>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {selectedTab === 'pagos' ? (
+        <div className="space-y-4">
+          <div>
+            <h3 className="font-semibold text-slate-900">Transferencia bancaria</h3>
+            <p className="mt-1 text-sm text-slate-600">El checkout también permite pagos en efectivo. Estos datos se muestran para transferencias.</p>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <input value={config.banco || ''} onChange={(event) => setConfig((prev) => ({ ...prev, banco: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Banco" aria-label="Banco" />
+            <input value={config.titular_nombre || ''} onChange={(event) => setConfig((prev) => ({ ...prev, titular_nombre: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Titular" aria-label="Titular de la cuenta" />
+            <input value={config.titular_cuit || ''} onChange={(event) => setConfig((prev) => ({ ...prev, titular_cuit: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="CUIT / CUIL" aria-label="CUIT o CUIL" />
+            <input value={config.alias || ''} onChange={(event) => setConfig((prev) => ({ ...prev, alias: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Alias" aria-label="Alias de transferencia" />
+            <input value={config.cbu_cvu || ''} onChange={(event) => setConfig((prev) => ({ ...prev, cbu_cvu: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600 md:col-span-2" placeholder="CBU / CVU" aria-label="CBU o CVU" />
+          </div>
+          <button type="button" onClick={savePagos} disabled={savingConfigSection === 'bank'} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-orange-700 px-5 text-sm font-bold text-white disabled:cursor-wait disabled:opacity-60">
+            {savingConfigSection === 'bank' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar pagos'}
+          </button>
+        </div>
+      ) : null}
+
+      {selectedTab === 'horarios' ? (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div><p className="text-sm font-semibold text-slate-900">Estado del local</p><p className="mt-1 text-xs text-slate-600">Controla si los clientes pueden realizar pedidos.</p></div>
+            <button type="button" onClick={() => setConfig((prev) => ({ ...prev, abierto: !prev.abierto }))} className={`min-h-11 rounded-full px-4 text-sm font-bold transition ${config.abierto ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'bg-rose-500 text-white hover:bg-rose-400'}`} aria-pressed={Boolean(config.abierto)}>
+              {config.abierto ? 'LOCAL ABIERTO' : 'LOCAL CERRADO'}
+            </button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-2 text-sm font-medium text-slate-700">Hora de apertura<input type="time" value={config.hora_apertura || ''} onChange={(event) => setConfig((prev) => ({ ...prev, hora_apertura: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" /></label>
+            <label className="space-y-2 text-sm font-medium text-slate-700">Hora de cierre<input type="time" value={config.hora_cierre || ''} onChange={(event) => setConfig((prev) => ({ ...prev, hora_cierre: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" /></label>
+          </div>
+          <button type="button" onClick={saveHorarios} disabled={savingConfigSection === 'hours'} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-orange-700 px-5 text-sm font-bold text-white disabled:cursor-wait disabled:opacity-60">
+            {savingConfigSection === 'hours' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar horarios'}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function AdminPanel() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<Pedido[]>([]);
@@ -505,6 +723,7 @@ export default function AdminPanel() {
   const [ordersFocusSignal, setOrdersFocusSignal] = useState(0);
   const [activeAdminNav, setActiveAdminNav] = useState('inicio');
   const [adminView, setAdminView] = useState('inicio');
+  const [localDataTab, setLocalDataTab] = useState<'datos' | 'pagos' | 'horarios'>('datos');
   const [productFormRevision, setProductFormRevision] = useState(0);
   const orderAudioContext = useRef<AudioContext | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
@@ -992,8 +1211,8 @@ export default function AdminPanel() {
     setSavingConfigSection('brand');
     try {
       const currentData = await loadStoreConfigRow();
-      let finalLogo = currentData?.logo_url || '';
-      let finalPortada = currentData?.portada_url || '';
+      let finalLogo = currentData?.logo_url || config.logo_url || '';
+      let finalPortada = currentData?.portada_url || config.portada_url || '';
 
       if (logoFile) {
         const uploadedLogo = await uploadImage(logoFile, 'config');
@@ -1014,9 +1233,9 @@ export default function AdminPanel() {
       setLogoFile(null);
       setPortadaFile(null);
       await loadAllData();
-      toast.success('Cambios de identidad guardados con éxito ✅');
+      toast.success('Datos del local guardados con éxito ✅');
     } catch {
-      const message = 'No se pudieron guardar los cambios de identidad';
+      const message = 'No se pudieron guardar los datos del local';
       toast.error(message);
     } finally {
       setSavingConfigSection(null);
@@ -1027,8 +1246,8 @@ export default function AdminPanel() {
     setSavingConfigSection('bank');
     try {
       const currentData = await loadStoreConfigRow();
-      let finalLogo = currentData?.logo_url || '';
-      let finalPortada = currentData?.portada_url || '';
+      let finalLogo = currentData?.logo_url || config.logo_url || '';
+      let finalPortada = currentData?.portada_url || config.portada_url || '';
 
       if (logoFile) {
         const uploadedLogo = await uploadImage(logoFile, 'config');
@@ -1049,9 +1268,9 @@ export default function AdminPanel() {
       setLogoFile(null);
       setPortadaFile(null);
       await loadAllData();
-      toast.success('Datos bancarios guardados con éxito ✅');
+      toast.success('Datos de pago guardados con éxito ✅');
     } catch {
-      const message = 'No se pudieron guardar los datos bancarios';
+      const message = 'No se pudieron guardar los datos de pago';
       toast.error(message);
     } finally {
       setSavingConfigSection(null);
@@ -1059,19 +1278,11 @@ export default function AdminPanel() {
   };
 
   const handleSaveStoreHours = async () => {
-    const storeName = config.nombre.trim();
-    if (!storeName) {
-      const message = 'Ingresá el nombre del local';
-      toast.error(message);
-      return;
-    }
-
     setSavingConfigSection('hours');
     try {
       const { data, error } = await supabase
         .from('tienda_config')
         .update({
-          nombre: storeName,
           abierto: Boolean(config.abierto),
           hora_apertura: config.hora_apertura || null,
           hora_cierre: config.hora_cierre || null,
@@ -1082,8 +1293,16 @@ export default function AdminPanel() {
         .single();
 
       if (error) throw error;
-      if (data) setConfig(normalizeTiendaConfig(data));
-      toast.success('Nombre, horarios y estado del local guardados ✅');
+      if (data) {
+        setConfig((prev) => ({
+          ...prev,
+          abierto: data.abierto,
+          hora_apertura: data.hora_apertura,
+          hora_cierre: data.hora_cierre,
+          updated_at: data.updated_at,
+        }));
+      }
+      toast.success('Horarios y estado del local guardados ✅');
     } catch (error) {
       console.error('Error guardando horarios del local:', error);
       const message = 'No se pudieron guardar los horarios del local';
@@ -1642,7 +1861,6 @@ export default function AdminPanel() {
     setAdminView(view);
     setActiveAdminNav(navKey || view);
     if (section) setExpanded((previous) => ({ ...previous, [section]: true }));
-    if (navKey === 'pagos-horarios') setExpanded((previous) => ({ ...previous, local: true, configuracion: true }));
     setMoreOpen(false);
     if (view === 'repartidores') {
       setShowDriverModal(true);
@@ -2089,8 +2307,7 @@ export default function AdminPanel() {
                 { id: 'productos', label: 'Productos', icon: PackageCheck, target: 'productos', section: 'productos' },
                 { id: 'repartidores', label: 'Repartidores', icon: Truck, target: 'repartidores' },
                 { id: 'puntos', label: 'Club de Puntos', icon: Sparkles, target: 'puntos', section: 'puntos' },
-                { id: 'pagos-horarios', label: 'Pagos y Horarios', icon: Wallet, target: 'pagos-horarios', section: 'local' },
-                { id: 'ajustes', label: 'Ajustes', icon: Settings, target: 'ajustes', section: 'comercio' },
+                { id: 'datos-local', label: 'Datos del local', icon: Landmark, target: 'datos-local' },
                 { id: 'categorias', label: 'Categorías', icon: Tags, target: 'categorias', section: 'categorias' },
               ].map(({ id, label, icon: Icon, target, section }) => (
                 <button
@@ -2117,10 +2334,8 @@ export default function AdminPanel() {
                 {[
                   { id: 'repartidores', label: 'Repartidores y delivery', icon: Truck, target: 'repartidores' },
                   { id: 'puntos', label: 'Club de Puntos', icon: Sparkles, target: 'puntos', section: 'puntos' },
-                  { id: 'pagos-horarios', label: 'Pagos y horarios', icon: Wallet, target: 'pagos-horarios', section: 'local' },
-                  { id: 'informacion', label: 'Información del local', icon: UserRound, target: 'ajustes', section: 'comercio' },
+                  { id: 'datos-local', label: 'Datos del local', icon: Landmark, target: 'datos-local' },
                   { id: 'categorias', label: 'Categorías', icon: Tags, target: 'categorias', section: 'categorias' },
-                  { id: 'ajustes', label: 'Ajustes y fotos', icon: Settings, target: 'ajustes', section: 'configuracion' },
                 ].map(({ id, label, icon: Icon, target, section }) => (
                   <button key={id} type="button" onClick={() => navigateAdminSection(target, section, id)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-orange-50">
                     <Icon className="h-4 w-4 text-slate-600" />{label}
@@ -2163,64 +2378,38 @@ export default function AdminPanel() {
               {[
               { key: 'productos', title: 'Mis Productos', icon: Sparkles, content: <ProductSection key={productFormRevision} categories={categories} products={products} filteredProducts={filteredProducts} search={search} selectedCategory={selectedCategory} setSearch={setSearch} setSelectedCategory={setSelectedCategory} newProduct={newProduct} setNewProduct={setNewProduct} editingProduct={editingProduct} setEditingProduct={setEditingProduct} editingProductId={editingProductId} setEditingProductId={setEditingProductId} currentProductImage={currentProductImage} setCurrentProductImage={setCurrentProductImage} editingProductFile={editingProductFile} setEditingProductFile={setEditingProductFile} variantImageFiles={variantImageFiles} setVariantImageFiles={setVariantImageFiles} handleSaveProducto={handleSaveProducto} handleDeleteProduct={handleDeleteProduct} handleToggleProduct={handleToggleProduct} handleUpload={handleUpload} uploadingField={uploadingField} handleNuevoProductoBtn={handleNuevoProductoBtn} /> },
               {
-                key: 'comercio',
-                title: '👤 Información del comercio',
-                icon: UserRound,
-                content: (
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <div className="space-y-3">
-                      <textarea value={config.descripcion || ''} onChange={(e) => setConfig({ ...config, descripcion: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Descripción" />
-                      <input value={config.subtitulo || ''} onChange={(e) => setConfig({ ...config, subtitulo: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Subtítulo / categoría" />
-                      <input value={config.direccion || ''} onChange={(e) => setConfig({ ...config, direccion: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Dirección" />
-                      <input value={config.telefono || ''} onChange={(e) => setConfig({ ...config, telefono: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Teléfono" />
-                      <button onClick={() => void handleSaveBrandingConfig()} className="flex items-center justify-center gap-2 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950">{savingConfigSection === 'brand' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Cambios'}</button>
-                    </div>
-                    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-400">Actualizá la identidad del comercio para que quede visible en la tienda y en la vista de delivery.</div>
-                  </div>
-                ),
-              },
-              {
-                key: 'local',
-                title: '🏪 Configuración del Local',
+                key: 'datos-local',
+                title: 'Datos del local',
                 icon: Landmark,
                 content: (
-                  <div className="space-y-4">
-                    <label className="block space-y-2 text-sm text-slate-300">
-                      <span className="block font-medium">Nombre del local</span>
-                      <input value={config.nombre} onChange={(e) => setConfig((prev) => ({ ...prev, nombre: e.target.value }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" placeholder="Nombre del local" />
-                    </label>
-                    <div className="flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-950/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div><p className="text-sm font-semibold text-white">Estado del local</p><p className="mt-1 text-xs text-slate-400">Controla si los clientes pueden realizar pedidos.</p></div>
-                      <button type="button" onClick={() => setConfig((prev) => ({ ...prev, abierto: !prev.abierto }))} className={`inline-flex items-center justify-center rounded-full px-4 py-3 text-sm font-bold transition ${config.abierto ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'bg-rose-500 text-white hover:bg-rose-400'}`} aria-pressed={Boolean(config.abierto)}>{config.abierto ? '🟢 LOCAL ABIERTO' : '🔴 LOCAL CERRADO'}</button>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Hora de apertura</span><input type="time" value={config.hora_apertura || ''} onChange={(e) => setConfig((prev) => ({ ...prev, hora_apertura: e.target.value }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label>
-                      <label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Hora de cierre</span><input type="time" value={config.hora_cierre || ''} onChange={(e) => setConfig((prev) => ({ ...prev, hora_cierre: e.target.value }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label>
-                    </div>
-                    <button type="button" onClick={() => void handleSaveStoreHours()} disabled={savingConfigSection === 'hours'} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-wait disabled:opacity-70 sm:w-auto">{savingConfigSection === 'hours' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar configuración'}</button>
-                  </div>
+                  <StoreDataSection
+                    config={config}
+                    setConfig={setConfig}
+                    selectedTab={localDataTab}
+                    setSelectedTab={setLocalDataTab}
+                    saveDatos={() => void handleSaveBrandingConfig()}
+                    savePagos={() => void handleSaveBankConfig()}
+                    saveHorarios={() => void handleSaveStoreHours()}
+                    savingConfigSection={savingConfigSection}
+                    uploadingField={uploadingField}
+                    handleUpload={handleUpload}
+                    storeUrl={urlTienda}
+                  />
                 ),
               },
               { key: 'puntos', title: '🎮 Club de Puntos', icon: Sparkles, content: <div className="space-y-4"><div className="flex flex-col gap-3 rounded-2xl border border-cyan-900/70 bg-cyan-500/10 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-white">Centro de control del juego</p><p className="mt-1 text-xs text-slate-400">Premiá la fidelidad de tus clientes con cada pedido entregado.</p></div><button type="button" onClick={() => setConfig((prev) => ({ ...prev, puntos_juego_activo: !prev.puntos_juego_activo }))} className={`rounded-full px-4 py-3 text-sm font-bold transition ${config.puntos_juego_activo ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`} aria-pressed={Boolean(config.puntos_juego_activo)}>{config.puntos_juego_activo ? '🟢 JUEGO ACTIVO' : '⚪ JUEGO INACTIVO'}</button></div><div className="grid gap-3 md:grid-cols-2"><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Puntos requeridos para el premio</span><input type="number" min="1" step="1" value={config.puntos_requeridos ?? 100} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_requeridos: Number(e.target.value) }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" /></label><label className="space-y-2 text-sm text-slate-300"><span className="block font-medium">Producto premio</span><select value={config.puntos_premio_producto_id || ''} onChange={(e) => setConfig((prev) => ({ ...prev, puntos_premio_producto_id: e.target.value || null }))} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"><option value="">Seleccionar producto</option>{products.filter((product) => product.disponible).map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}</select></label></div><button type="button" onClick={() => void handleSavePointsConfig()} disabled={savingConfigSection === 'game'} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-70 sm:w-auto">{savingConfigSection === 'game' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Club de Puntos'}</button></div> },
               { key: 'categorias', title: '📚 Estructura de secciones (categorías)', icon: PackageCheck, content: <div className="space-y-3"><div className="flex gap-2"><input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Agregar categoría" /><button onClick={handleCreateCategory} className="min-h-11 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950">Agregar</button></div><div className="space-y-2">{categories.map((category, index) => <div key={category.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-3 py-3 text-sm"><div className="flex items-center gap-2"><span>{['🍕','🥟','🍔'][index % 3]}</span><span>{category.nombre}</span></div><div className="flex gap-2"><button onClick={() => { setEditingCategoryId(category.id); setEditingCategoryName(category.nombre); }} className="min-h-11 rounded-full bg-slate-800 px-3 py-1 text-xs">Editar</button><button onClick={() => { void handleDeleteCategory(category.id); }} className="min-h-11 rounded-full bg-rose-500/15 px-3 py-1 text-xs text-rose-300">Eliminar</button></div></div>)}</div>{editingCategoryId ? <div className="flex gap-2"><input value={editingCategoryName} onChange={(e) => setEditingCategoryName(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" /><button onClick={() => { void handleUpdateCategory(editingCategoryId, editingCategoryName); }} className="min-h-11 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar</button></div> : null}</div> },
-              { key: 'configuracion', title: '⚙️ Configuración de tienda', icon: Landmark, content: <div className="grid gap-3 md:grid-cols-2"><div className="space-y-3"><label className="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm"><span className="mb-2 block text-slate-400">Logo del comercio</span><input type="file" accept="image/*" onChange={(e) => void handleUpload('logo_url', e.target.files?.[0] || null)} className="w-full text-slate-300" />{uploadingField === 'logo_url' ? <div className="mt-2 flex items-center gap-2 text-cyan-400"><Loader2 className="h-4 w-4 animate-spin" />Subiendo imagen...</div> : null}{config.logo_url ? <img src={config.logo_url} alt="Preview logo" className="mt-3 h-20 w-full rounded-2xl object-cover" /> : null}</label><label className="rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm"><span className="mb-2 block text-slate-400">Portada</span><input type="file" accept="image/*" onChange={(e) => void handleUpload('portada_url', e.target.files?.[0] || null)} className="w-full text-slate-300" />{uploadingField === 'portada_url' ? <div className="mt-2 flex items-center gap-2 text-cyan-400"><Loader2 className="h-4 w-4 animate-spin" />Subiendo imagen...</div> : null}{config.portada_url ? <img src={config.portada_url} alt="Preview portada" className="mt-3 h-24 w-full rounded-2xl object-cover" /> : null}</label></div><div className="space-y-3"><input value={config.banco || ''} onChange={(e) => setConfig({ ...config, banco: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Banco" /><input value={config.titular_nombre || ''} onChange={(e) => setConfig({ ...config, titular_nombre: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Titular" /><input value={config.titular_cuit || ''} onChange={(e) => setConfig({ ...config, titular_cuit: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="CUIT / CUIL" /><input value={config.alias || ''} onChange={(e) => setConfig({ ...config, alias: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Alias" /><input value={config.cbu_cvu || ''} onChange={(e) => setConfig({ ...config, cbu_cvu: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="CBU / CVU" /><button onClick={() => void handleSaveBankConfig()} className="flex items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">{savingConfigSection === 'bank' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar Cambios'}</button></div></div> },
-            ].filter((section) => (
-              section.key === adminView
-              || (adminView === 'pagos-horarios' && (section.key === 'local' || section.key === 'configuracion'))
-              || (adminView === 'ajustes' && (section.key === 'comercio' || section.key === 'configuracion'))
-            )).map((section) => {
+            ].filter((section) => section.key === adminView).map((section) => {
               const Icon = section.icon;
               const iconTone = section.key === 'productos'
                 ? 'text-violet-300'
-                : section.key === 'comercio'
-                  ? 'text-cyan-300'
-                  : section.key === 'local'
-                    ? 'text-sky-300'
-                    : section.key === 'puntos'
-                      ? 'text-amber-300'
-                      : section.key === 'categorias'
-                        ? 'text-orange-300'
-                        : 'text-blue-300';
+                : section.key === 'datos-local'
+                  ? 'text-sky-300'
+                  : section.key === 'puntos'
+                    ? 'text-amber-300'
+                    : section.key === 'categorias'
+                      ? 'text-orange-300'
+                      : 'text-blue-300';
               return (
                 <div key={section.key} id={`admin-section-${section.key}`} data-admin-nav-target className="min-w-0 scroll-mt-24">
                   <div className="mb-4 flex items-center gap-2">
@@ -2232,19 +2421,6 @@ export default function AdminPanel() {
               );
               })}
 
-          {adminView === 'ajustes' ? <div className="mt-5 flex flex-col items-stretch gap-3 sm:mt-6 sm:flex-row sm:items-end sm:justify-end">
-            <div className="flex w-full max-w-xs flex-col items-center justify-center rounded-xl border border-gray-700/50 bg-gray-800/40 p-5 text-center backdrop-blur-sm sm:mt-4">
-              <h3 className="text-sm font-semibold text-gray-200 mb-1">QR de tu Tienda</h3>
-              <p className="text-[11px] text-gray-400 mb-4 font-normal">Pon este código en tus mesas o folletos para que los clientes hagan sus pedidos.</p>
-              <div className="admin-qr-surface rounded-lg bg-white p-3 shadow-inner">
-                <QRCodeSVG value={urlTienda} size={160} title="QR Tienda" />
-              </div>
-              <span className="text-[10px] text-brand-500 font-medium mt-3 break-all max-w-[220px] select-all cursor-pointer">
-                {urlTienda}
-              </span>
-            </div>
-            <button onClick={() => void handleSaveBrandingConfig()} className="min-h-11 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar cambios globales</button>
-          </div> : null}
         </div>
       </div>
     </div>
