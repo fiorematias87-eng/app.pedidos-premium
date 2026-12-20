@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Banknote, Clock, Copy, CreditCard, Home, MapPin, Search, ShoppingBag, Star, Store, Truck, X } from 'lucide-react';
+import { ArrowRight, Banknote, Clock, Copy, CreditCard, Home, MapPin, Search, ShoppingBag, Store, Truck, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -496,52 +496,30 @@ export default function HomeCliente() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#0f172a] text-slate-100">
-      <div className="mx-auto flex min-h-screen w-full max-w-6xl min-w-0 flex-col px-3 py-3 sm:px-6 lg:items-center lg:justify-center lg:py-8">
-        <div className="w-full max-w-5xl overflow-hidden rounded-[32px] border border-[#d4af37]/15 bg-[#111827] shadow-[0_0_0_1px_rgba(212,175,55,0.04),0_30px_80px_rgba(2,6,23,0.7)] lg:min-h-[900px]">
+      <div className="flex min-h-screen w-full min-w-0 flex-col">
+        <div className="w-full min-w-0 bg-[#0f172a]">
           <div className="relative">
             {config?.portada_url ? <img src={config.portada_url} alt="Portada" className="h-56 w-full object-cover" /> : <div className="h-56 w-full bg-gradient-to-br from-[#d4af37]/20 via-slate-900 to-[#f59e0b]/10" />}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#111827] via-transparent to-transparent" />
-            <div className="absolute left-1/2 top-[140px] flex h-24 w-24 -translate-x-1/2 items-center justify-center rounded-full border-2 border-[#d4af37]/80 bg-[#111827] shadow-lg shadow-[#d4af37]/15">
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-transparent to-transparent" />
+            <div className="absolute left-1/2 top-[140px] flex h-24 w-24 -translate-x-1/2 items-center justify-center rounded-full border border-[#d4af37] bg-[#0f172a]">
               {config?.logo_url ? <img src={config.logo_url} alt="Logo" className="h-full w-full rounded-full object-cover" /> : <div className="text-3xl font-semibold text-[#d4af37]">LF</div>}
             </div>
           </div>
 
-          <div className="min-w-0 px-4 pb-24 pt-14 sm:px-6">
-            <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.39fr)]">
-              <section className="min-w-0 space-y-6">
-                <div className="rounded-[32px] border border-[#d4af37]/15 bg-slate-800/90 p-6 shadow-sm shadow-slate-950/20">
-                  <div className="flex min-w-0 flex-col items-center gap-4 text-center md:items-start md:text-left">
-                    <div className="flex items-center gap-2 text-[#d4af37]">
-                      {Array.from({ length: 5 }).map((_, index) => <Star key={index} className="h-4 w-4 fill-current" />)}
-                    </div>
-                    <div className="w-full min-w-0">
-                      <h1 className="break-words text-3xl font-semibold text-white sm:text-4xl">{config?.nombre || 'Lo de Fiore'}</h1>
-                      <p className="mt-2 text-sm text-slate-400 sm:text-base">{config?.subtitulo || config?.descripcion || 'Rotisería y Comidas'}</p>
-                      {config?.descripcion ? <p className="text-sm text-gray-300 mt-2 max-w-xl leading-relaxed">{config.descripcion}</p> : null}
-                    </div>
-                    <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#d4af37]/20 bg-slate-900/80 px-4 py-3 text-sm text-slate-300">
-                      <MapPin className="h-4 w-4 shrink-0 text-[#d4af37]" />
-                      <span className="min-w-0 break-words">{config?.direccion || 'Río Dulce 657, Florencio Varela'}</span>
-                    </div>
-                    <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
-                      <Clock className="h-4 w-4 text-gray-400" />
-                      <span className="inline-block w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                      <span>Horario de hoy: {config?.hora_apertura || '19:00'} hs a {config?.hora_cierre || '23:00'} hs</span>
-                    </div>
-                  </div>
+          <div className="min-w-0 pb-24">
+            <section className="min-w-0">
+              <div className="flex min-w-0 flex-col items-center px-4 pb-3 pt-14 text-center">
+                <h1 className="break-words text-3xl font-bold text-white sm:text-4xl">{config?.nombre || 'Lo de Fiore'}</h1>
+                <p className="mt-1 text-sm text-slate-300 sm:text-base">{config?.subtitulo || config?.descripcion || 'Rotisería y Comidas'}</p>
+                {config?.descripcion ? <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-300">{config.descripcion}</p> : null}
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                  <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-[#d4af37]" />{config?.direccion || 'Río Dulce 657, Florencio Varela'}</span>
+                  <span className="inline-flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /><span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />Horario de hoy: {config?.hora_apertura || '19:00'} hs a {config?.hora_cierre || '23:00'} hs</span>
                 </div>
+              </div>
 
-                {clubActivo ? (
-                  <div className="min-w-0 rounded-[28px] border border-[#d4af37]/25 bg-gradient-to-br from-[#d4af37]/10 via-slate-900 to-slate-800 p-5 shadow-lg shadow-[#d4af37]/5">
-                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#d4af37]">Club de Premios</p>
-                    <p className="mt-2 break-words text-base font-semibold leading-7 text-white">
-                      🔥 ¡Club de Premios! Sumá puntos con tu compra. ¡Tenés <span className="text-[#d4af37]">{misPuntos}</span> puntos! Canjeá <span className="text-[#d4af37]">{puntosRequeridos}</span> puntos por un <span className="text-[#d4af37]">{productoPremio?.nombre}</span> Gratis
-                    </p>
-                  </div>
-                ) : null}
-
-                <div className="rounded-[32px] border border-[#d4af37]/15 bg-slate-800/90 p-4 shadow-sm shadow-slate-950/10">
-                  <label className="flex min-w-0 items-center gap-3 rounded-full border border-slate-600/80 bg-[#111827] px-4 py-3">
+                <div className="min-w-0">
+                  <label className="mx-3 flex min-w-0 items-center gap-2 border-b border-slate-700/80 px-2 py-2 sm:mx-5">
                     <Search className="h-5 w-5 text-slate-400" />
                     <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar producto por nombre..." className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500" />
                   </label>
@@ -567,47 +545,21 @@ export default function HomeCliente() {
                         setSelectedCategory((current) => current === closestCategory.id ? current : closestCategory.id);
                       }
                     }}
-                    className="-mx-4 mt-4 flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain px-0 pb-2 scroll-smooth sm:-mx-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:snap-none"
+                    className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-contain px-4 py-2 scroll-smooth"
                     style={{ scrollbarWidth: 'none' }}
                   >
-                    <span aria-hidden="true" className="flex-[0_0_calc(50%_-_4.5rem)] md:hidden" />
                     {categoryOptions.map((category, index) => (
                       <button
                         key={category.id}
                         data-category-slide
                         onClick={() => scrollToCategory(index)}
-                        className={`min-h-9 flex-[0_0_8rem] snap-center rounded-full px-3 py-2 text-center text-xs font-semibold transition-[background-color,color,box-shadow,transform] duration-300 ease-out md:flex-none ${selectedCategory === category.id ? 'scale-[1.04] bg-[#d4af37] text-slate-950 shadow-lg shadow-[#d4af37]/20' : 'scale-[0.97] border border-slate-600 bg-slate-900 text-slate-300 hover:border-[#d4af37]/50'}`}
+                        className={`min-h-9 flex-none snap-center whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors duration-300 ease-out ${selectedCategory === category.id ? 'border-[#d4af37] text-[#d4af37]' : 'border-transparent text-slate-300 hover:text-white'}`}
                       >
                         {category.nombre}
                       </button>
                     ))}
-                    <span aria-hidden="true" className="flex-[0_0_calc(50%_-_4.5rem)] md:hidden" />
                   </div>
-                  {categoryOptions.length > 1 ? (
-                    <nav aria-label="Indicadores de categorías" className="mt-1 flex justify-center gap-1 md:hidden">
-                      {categoryOptions.map((category, index) => (
-                        <button
-                          key={category.id}
-                          type="button"
-                          aria-label={`Ver categoría ${category.nombre}`}
-                          aria-current={activeCategoryIndex === index ? 'true' : undefined}
-                          onClick={() => scrollToCategory(index)}
-                          className="flex h-8 min-w-5 items-center justify-center"
-                        >
-                          <span className={`h-1.5 rounded-full transition-all duration-300 ${activeCategoryIndex === index ? 'w-5 bg-[#d4af37]' : 'w-1.5 bg-slate-600'}`} />
-                        </button>
-                      ))}
-                    </nav>
-                  ) : null}
                 </div>
-
-                <div className="rounded-[32px] border border-[#d4af37]/15 bg-[#111827] p-4 shadow-sm shadow-slate-950/10">
-<div className="mb-4">
-                      <div>
-                        <p className="text-sm uppercase tracking-[0.3em] text-[#d4af37]">Menú</p>
-                        <h2 className="mt-2 text-2xl font-semibold text-white">Elige tus favoritos</h2>
-                      </div>
-                  </div>
 
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div
@@ -616,91 +568,60 @@ export default function HomeCliente() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -8 }}
                       transition={{ duration: 0.28, ease: 'easeOut' }}
-                      className="grid grid-cols-2 gap-3 sm:gap-4"
+                      className="grid grid-cols-3 gap-[2px]"
                     >
                       {(filteredProducts || []).map((producto) => (
-                        <motion.article key={producto.id} whileTap={{ scale: 0.97 }} className="group overflow-hidden rounded-2xl border border-[#d4af37]/15 bg-slate-800/80 p-2 shadow-lg shadow-black/15 transition-colors hover:border-[#d4af37]/35 sm:p-3">
-                          <div className="relative overflow-hidden rounded-xl bg-slate-900">
+                        <motion.article key={producto.id} whileTap={{ scale: 0.98 }} className="group relative aspect-square min-w-0 overflow-hidden bg-slate-900">
                             {producto.imagen_url ? (
                               <img
                                 src={producto.imagen_url}
                                 alt={producto.nombre}
-                                className="h-40 w-full object-cover sm:h-44"
+                                className="absolute inset-0 h-full w-full object-cover"
                                 onError={(e) => {
                                   e.currentTarget.onerror = null;
                                   e.currentTarget.src = 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27400%27 height=%27250%27%3E%3Crect width=%27400%27 height=%27250%27 fill=%27%23222%27/%3E%3Ctext x=%2750%25%27 y=%2750%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 font-size=%2720%27 fill=%27%23aaa%27%3ESin imagen%3C/text%3E%3C/svg%3E';
                                 }}
                               />
                             ) : (
-                              <div className="flex h-40 w-full items-center justify-center bg-slate-900 text-sm text-slate-500 sm:h-44">Sin imagen</div>
+                              <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-sm text-slate-500">Sin imagen</div>
                             )}
-                            <span className="absolute bottom-2 left-2 rounded-full border border-[#d4af37]/50 bg-[#d4af37] px-2.5 py-1 text-xs font-bold text-slate-950 shadow-md shadow-black/20 sm:bottom-3 sm:left-3 sm:px-3 sm:text-sm">{formatCurrency(producto.precio)}</span>
-                            <button onClick={() => addToCart(producto)} disabled={isStoreClosed} aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`} className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full border border-[#f5df8e]/60 bg-[#d4af37] text-2xl font-semibold text-slate-950 shadow-lg shadow-black/30 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70 sm:bottom-3 sm:right-3">
+                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-2 pb-2 pt-8">
+                              <h3 className="line-clamp-2 text-xs font-semibold leading-tight text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)] sm:text-sm">{producto.nombre}</h3>
+                              <span className="mt-1 inline-flex max-w-full rounded-full bg-[#d4af37] px-2 py-0.5 text-[10px] font-bold text-slate-950 sm:text-xs">{formatCurrency(producto.precio)}</span>
+                            </div>
+                            <button onClick={() => addToCart(producto)} disabled={isStoreClosed} aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`} className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#d4af37] text-xl font-semibold leading-none text-slate-950 shadow-md transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70">
                                 +
                               </button>
-                          </div>
-                          <div className="px-1 pb-1 pt-3">
-                            <h3 className="line-clamp-2 text-sm font-bold leading-snug text-white sm:text-base">{producto.nombre}</h3>
-                            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-300 sm:text-sm">{producto.descripcion}</p>
-                            <span className="mt-2 inline-flex max-w-full rounded-full border border-slate-600/70 bg-slate-900 px-2 py-1 text-[10px] uppercase tracking-wider text-slate-300 sm:text-xs">{categories.find((cat) => cat.id === producto.categoria_id)?.nombre || 'General'}</span>
-                          </div>
                         </motion.article>
                       ))}
                     </motion.div>
                   </AnimatePresence>
-                </div>
-              </section>
 
-              <aside className="hidden xl:block">
-                <div className="sticky top-6 space-y-4">
-                  <div className="rounded-[32px] border border-[#d4af37]/15 bg-slate-800/90 p-5 shadow-sm shadow-slate-950/10">
-                    <p className="text-sm uppercase tracking-[0.3em] text-[#d4af37]">Pedido en vivo</p>
-                    <h2 className="mt-3 text-xl font-semibold text-white">Carrito</h2>
-                    <div className="mt-4 space-y-3">
-                      {(cart || []).length ? (cart || []).map((item) => (
-                        <div key={item.id} className="rounded-3xl border border-slate-700/80 bg-slate-900 p-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <p className="font-semibold text-white">{item.nombre}</p>
-                              <p className="mt-1 text-sm text-slate-400">{item.cantidad} × {formatCurrency(item.precio)}</p>
-                            </div>
-                            <div className="flex flex-col items-end gap-2">
-                              <button onClick={() => updateQuantity(item.id, -1)} className="h-11 w-11 rounded-3xl border border-[#d4af37]/20 bg-slate-800 text-lg font-semibold text-[#d4af37]">−</button>
-                              <button onClick={() => updateQuantity(item.id, 1)} className="h-11 w-11 rounded-3xl border border-[#d4af37]/20 bg-slate-800 text-lg font-semibold text-[#d4af37]">+</button>
-                            </div>
-                          </div>
-                        </div>
-                      )) : <div className="rounded-3xl border border-dashed border-slate-700 bg-slate-900/70 p-4 text-sm text-slate-400">Tu carrito está vacío. Agrega productos para comenzar.</div>}
-                    </div>
-                  </div>
-
-                  <div className="rounded-[32px] border border-[#d4af37]/15 bg-slate-800/90 p-5 shadow-sm shadow-slate-950/10">
-                    {clubActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
-                      <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="mb-4 w-full rounded-3xl border border-[#f5df8e]/50 bg-gradient-to-r from-[#d4af37] to-[#f59e0b] px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-[#d4af37]/15 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
-                        [ Agregar Premio Gratis al Pedido ]
+                {clubActivo ? (
+                  <div className="min-w-0 px-4 py-3 text-center">
+                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#d4af37]">Club de Premios</p>
+                    <p className="mt-1 break-words text-sm leading-6 text-slate-200">
+                      🔥 ¡Club de Premios! Sumá puntos con tu compra. ¡Tenés <span className="text-[#d4af37]">{misPuntos}</span> puntos! Canjeá <span className="text-[#d4af37]">{puntosRequeridos}</span> puntos por un <span className="text-[#d4af37]">{productoPremio?.nombre}</span> Gratis
+                    </p>
+                    {misPuntos >= puntosRequeridos && !premioAgregado ? (
+                      <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="mt-2 rounded-full bg-[#d4af37] px-4 py-2 text-sm font-bold text-slate-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
+                        Agregar Premio Gratis al Pedido
                       </button>
                     ) : null}
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between text-sm text-slate-400"><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
-                      <div className="flex items-center justify-between text-sm text-slate-400"><span>Envío</span><span>{formatCurrency(envio)}</span></div>
-                      <div className="rounded-3xl border border-[#d4af37]/20 bg-slate-900 p-4 text-base font-semibold text-white"><span>Total</span><span>{formatCurrency(total)}</span></div>
-                    </div>
-                    <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mt-4 w-full rounded-3xl bg-[#d4af37] px-4 py-4 text-base font-semibold text-slate-950 shadow-lg shadow-[#d4af37]/15 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:shadow-none">Ver checkout</button>
                   </div>
-                </div>
-              </aside>
+                ) : null}
+            </section>
+
             </div>
           </div>
 
-          {cart.length > 0 ? (
-            <div className="fixed bottom-16 left-0 right-0 z-30 px-4 pb-2 sm:px-6">
-              <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mx-auto flex w-full max-w-5xl items-center justify-between rounded-3xl border border-[#d4af37]/35 bg-[#111827]/95 px-4 py-3 text-sm text-slate-100 shadow-[0_0_0_1px_rgba(212,175,55,0.08)] backdrop-blur disabled:cursor-not-allowed disabled:opacity-60">
-                <span>🛒 {cart.reduce((sum, item) => sum + item.cantidad, 0)} items</span>
-                <span>Total: {formatCurrency(total)}</span>
-                <span className="font-semibold text-[#d4af37]">👉 Ver mi pedido</span>
-              </button>
-            </div>
-          ) : null}
+          <div className="fixed bottom-16 left-0 right-0 z-30 px-3 pb-2 sm:px-5">
+            <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mx-auto flex w-full items-center justify-between rounded-full bg-[#d4af37] px-4 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-black/30 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-60">
+              <span>🛒 {cart.reduce((sum, item) => sum + item.cantidad, 0)} items</span>
+              <span>Total: {formatCurrency(total)}</span>
+              <span>Ver mi pedido</span>
+            </button>
+          </div>
           <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-[#d4af37]/15 bg-[#111827]/95 backdrop-blur">
             <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
               <button className="flex flex-1 flex-col items-center gap-1 text-sm text-[#d4af37]"><Home className="h-5 w-5" />Menú</button>
@@ -713,8 +634,8 @@ export default function HomeCliente() {
 
           {isCartOpen ? (
             <div className="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm" onClick={() => setIsCartOpen(false)}>
-              <div className="absolute inset-x-0 bottom-0 rounded-t-[28px] border border-[#d4af37]/20 bg-[#111827] p-6 shadow-2xl sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[28px]" onClick={(event) => event.stopPropagation()}>
-                <div className="w-full max-w-lg rounded-2xl border border-[#d4af37]/15 bg-slate-800/80 p-6 max-h-[85vh] overflow-y-auto custom-scrollbar flex flex-col justify-between space-y-4 shadow-2xl touch-pan-y">
+              <div className="absolute inset-0 overflow-y-auto bg-[#0f172a] p-4 sm:p-6" onClick={(event) => event.stopPropagation()}>
+                <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-between space-y-4 py-2 touch-pan-y">
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <div>
@@ -837,7 +758,6 @@ export default function HomeCliente() {
               </div>
             </div>
           ) : null}
-        </div>
       </div>
     </div>
   );
