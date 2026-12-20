@@ -316,7 +316,7 @@ function ProductSection({
             {filteredProducts.length === 0 ? <p className="p-5 text-sm text-slate-600">No hay productos para mostrar.</p> : filteredProducts.map((product) => {
               const categoryName = categories.find((category) => category.id === product.categoria_id)?.nombre || 'Sin categoría';
               return (
-                <article key={product.id} className="flex min-w-0 items-center gap-3 border-b border-slate-100 px-3 py-2.5 last:border-b-0 sm:px-4">
+                <article key={product.id} className="flex flex-col gap-2 border-b border-slate-100 px-3 py-2.5 last:border-b-0 sm:flex-row sm:items-center sm:gap-3 sm:px-4">
                     <ProductThumbnail imageUrl={product.imagen_url} name={product.nombre} className="h-12 w-12" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-slate-950">{product.nombre}</p>
