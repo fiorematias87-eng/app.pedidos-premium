@@ -253,7 +253,7 @@ export default function HomeCliente() {
   const filteredProducts = useMemo(() => {
     const normalized = search.toLowerCase().trim();
     return products.filter((producto) => {
-      const matchesCategory = selectedCategory === 'all' || producto.categoria_id === selectedCategory;
+      const matchesCategory = Boolean(normalized) || selectedCategory === 'all' || producto.categoria_id === selectedCategory;
       const matchesSearch = !normalized || producto.nombre.toLowerCase().includes(normalized) || producto.descripcion.toLowerCase().includes(normalized);
       return matchesCategory && matchesSearch;
     });
@@ -562,12 +562,12 @@ export default function HomeCliente() {
                 </div>
               </motion.div>
 
-              <div className="min-w-0">
+              <div className="sticky top-0 z-30 min-w-0 bg-[#0f172a]/95 backdrop-blur-md">
                   <label className="mx-3 flex min-w-0 items-center gap-2 border-b border-slate-700/80 px-2 py-2 sm:mx-5">
                     <Search className="h-5 w-5 text-slate-400" />
-                    <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar producto por nombre..." className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500" />
+                    <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar producto por nombre..." className="min-w-0 flex-1 bg-transparent text-base text-slate-100 outline-none placeholder:text-slate-500" />
                   </label>
-                  <div className="sticky top-0 z-20 border-y border-[#d4af37]/10 bg-[#0f172a]/95 backdrop-blur-md">
+                  <div className="border-y border-[#d4af37]/10">
                     <div
                       ref={categoriesCarouselRef}
                       onScroll={(event) => {
@@ -619,35 +619,33 @@ export default function HomeCliente() {
                       {(filteredProducts || []).length === 0 ? (
                         <div className="col-span-3 flex min-h-52 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-slate-400">
                           <span className="text-3xl" aria-hidden="true">🍕</span>
-                          <p>Por ahora no hay productos en esta categoría</p>
+                          <p>{search.trim() ? 'No se encontraron productos para tu búsqueda' : 'Por ahora no hay productos en esta categoría'}</p>
                         </div>
                       ) : (filteredProducts || []).map((producto) => (
                         <article key={producto.id} className="group relative aspect-square min-w-0 overflow-hidden bg-slate-900">
+                            <div className="absolute inset-0 flex items-center justify-center bg-[#d4af37]/15 text-[#d4af37]">
+                              <span className="text-4xl" aria-hidden="true">🍕</span>
+                            </div>
                             {producto.imagen_url ? (
                               <img
                                 src={producto.imagen_url}
                                 alt={producto.nombre}
                                 className="absolute inset-0 h-full w-full object-cover"
                                 onError={(e) => {
-                                  e.currentTarget.onerror = null;
-                                  e.currentTarget.src = 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27400%27 height=%27250%27%3E%3Crect width=%27400%27 height=%27250%27 fill=%27%23222%27/%3E%3Ctext x=%2750%25%27 y=%2750%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 font-size=%2720%27 fill=%27%23aaa%27%3ESin imagen%3C/text%3E%3C/svg%3E';
+                                  e.currentTarget.style.display = 'none';
                                 }}
                               />
-                            ) : (
-                              <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-sm text-slate-500">Sin imagen</div>
-                            )}
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedProduct(producto)}
+                              className="absolute left-2 top-2 z-10 rounded-full border border-[#d4af37]/70 bg-slate-950/65 px-2 py-1 text-[11px] font-medium leading-tight text-[#d4af37] backdrop-blur-sm transition hover:bg-slate-900/90"
+                            >
+                              Info
+                            </button>
                             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-2 pb-2 pt-8">
                               <h3 className="line-clamp-2 text-xs font-semibold leading-tight text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)] sm:text-sm">{producto.nombre}</h3>
-                              <div className="mt-1 flex items-center gap-1.5">
-                                <span className="inline-flex max-w-[65%] truncate rounded-full bg-[#d4af37] px-2 py-0.5 text-[10px] font-bold text-slate-950 sm:text-xs">{formatCurrency(producto.precio)}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedProduct(producto)}
-                                  className="rounded-full border border-[#d4af37]/70 bg-slate-950/65 px-2 py-0.5 text-[11px] font-medium leading-tight text-[#d4af37] backdrop-blur-sm transition hover:bg-slate-900/90"
-                                >
-                                  Info
-                                </button>
-                              </div>
+                              <span className="mt-1 inline-flex max-w-full rounded-full bg-[#d4af37] px-2 py-0.5 text-[10px] font-bold text-slate-950 sm:text-xs">{formatCurrency(producto.precio)}</span>
                             </div>
                             <motion.button
                               type="button"
@@ -733,11 +731,19 @@ export default function HomeCliente() {
               >
                 <div className="mx-auto min-h-full w-full max-w-2xl pb-8">
                   <div className="relative">
+                    <div className="flex h-[42vh] min-h-64 items-center justify-center bg-[#d4af37]/15 text-[#d4af37]">
+                      <span className="text-6xl" aria-hidden="true">🍕</span>
+                    </div>
                     {selectedProduct.imagen_url ? (
-                      <img src={selectedProduct.imagen_url} alt={selectedProduct.nombre} className="h-[42vh] min-h-64 w-full object-cover" />
-                    ) : (
-                      <div className="flex h-[42vh] min-h-64 items-center justify-center bg-slate-900 text-slate-500">Sin imagen</div>
-                    )}
+                      <img
+                        src={selectedProduct.imagen_url}
+                        alt={selectedProduct.nombre}
+                        className="absolute inset-0 h-full w-full object-cover"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    ) : null}
                     <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-transparent to-black/20" />
                     <button
                       type="button"
