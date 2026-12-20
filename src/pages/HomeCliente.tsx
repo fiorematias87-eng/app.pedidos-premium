@@ -279,7 +279,6 @@ export default function HomeCliente() {
       if (existing) return prev.map((item) => (item.id === producto.id && !item.esPremio ? { ...item, cantidad: item.cantidad + 1 } : item));
       return [...prev, { id: producto.id, nombre: producto.nombre, descripcion: producto.descripcion, precio: producto.precio, cantidad: 1 }];
     });
-    toast.success('Producto agregado al carrito 🛒');
   };
 
   const agregarPremioGratis = async () => {
