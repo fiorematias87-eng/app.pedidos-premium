@@ -623,8 +623,8 @@ export default function HomeCliente() {
                           setSelectedCategory((current) => current === closestCategory.id ? current : closestCategory.id);
                         }
                       }}
-                      className="flex gap-5 overflow-x-auto px-5 py-2 scroll-smooth"
-                      style={{ scrollbarWidth: 'none' }}
+                      className="flex gap-5 overflow-x-auto overscroll-x-none px-5 py-2"
+                      style={{ scrollbarWidth: 'none', scrollSnapType: 'none' }}
                     >
                       {categoryOptions.map((category, index) => (
                         <button
@@ -647,50 +647,54 @@ export default function HomeCliente() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -8 }}
                       transition={{ duration: 0.28, ease: 'easeOut' }}
-                      className="grid grid-cols-3 gap-[2px]"
+                      className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 sm:gap-4 sm:p-4"
                     >
                       {(filteredProducts || []).length === 0 ? (
-                        <div className="col-span-3 flex min-h-52 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-slate-400">
+                        <div className="col-span-full flex min-h-52 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-slate-400">
                           <span className="text-3xl" aria-hidden="true">🍕</span>
                           <p>{search.trim() ? 'No se encontraron productos para tu búsqueda' : 'Por ahora no hay productos en esta categoría'}</p>
                         </div>
                       ) : (filteredProducts || []).map((producto) => (
-                        <article key={producto.id} className="group relative aspect-square min-w-0 overflow-hidden bg-slate-900">
-                            <div className="absolute inset-0 flex items-center justify-center bg-[#d4af37]/15 text-[#d4af37]">
-                              <span className="text-4xl" aria-hidden="true">🍕</span>
-                            </div>
+                        <article key={producto.id} className="group relative aspect-[4/5] min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-md shadow-black/25">
+                          <button
+                            type="button"
+                            onClick={() => openProductInfo(producto)}
+                            aria-label={`Ver información de ${producto.nombre}`}
+                            className="absolute inset-0 z-0 flex h-full w-full items-center justify-center overflow-hidden bg-[#d4af37]/15 text-[#d4af37]"
+                          >
+                            <span className="relative z-0 text-4xl" aria-hidden="true">🍕</span>
                             {producto.imagen_url ? (
                               <img
                                 src={producto.imagen_url}
-                                alt={producto.nombre}
-                                className="absolute inset-0 h-full w-full object-cover"
+                                alt=""
+                                className="absolute inset-0 z-[1] h-full w-full object-cover"
                                 onError={(e) => {
                                   e.currentTarget.style.display = 'none';
                                 }}
                               />
                             ) : null}
-                            <button
-                              type="button"
-                              onClick={() => openProductInfo(producto)}
-                              className="absolute left-2 top-2 z-10 rounded-full border border-[#d4af37]/70 bg-slate-950/65 px-2 py-1 text-[11px] font-medium leading-tight text-[#d4af37] backdrop-blur-sm transition hover:bg-slate-900/90"
-                            >
-                              Info
-                            </button>
-                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-2 pb-2 pt-8">
-                              <h3 className="line-clamp-2 text-xs font-semibold leading-tight text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)] sm:text-sm">{producto.nombre}</h3>
-                              <span className="mt-1 inline-flex max-w-full rounded-full bg-[#d4af37] px-2 py-0.5 text-[10px] font-bold text-slate-950 sm:text-xs">{formatCurrency(producto.precio)}</span>
-                            </div>
-                            <motion.button
-                              type="button"
-                              whileTap={{ scale: 0.9 }}
-                              transition={{ duration: 0.16, ease: 'easeOut' }}
-                              onClick={() => addToCart(producto, null, Boolean(producto.variantes?.length))}
-                              disabled={isStoreClosed}
-                              aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`}
-                              className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full border border-[#d4af37]/80 bg-[#d4af37]/75 text-slate-950 shadow-sm shadow-black/30 backdrop-blur-sm transition-colors hover:bg-[#e2c76f]/90 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70"
-                            >
-                              <Plus className="h-3.5 w-3.5" strokeWidth={2.25} />
-                            </motion.button>
+                          </button>
+                          <div className="pointer-events-none absolute left-2 top-2 z-10 rounded-full border border-[#d4af37]/70 bg-black/60 px-2 py-1 text-[11px] font-medium leading-tight text-[#d4af37] backdrop-blur-md">
+                            Info
+                          </div>
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 pb-3 pr-14 pt-12">
+                            <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-white sm:text-base">{producto.nombre}</h3>
+                            <p className="mt-1 text-base font-semibold leading-tight text-[#e5c65c]">{formatCurrency(producto.precio)}</p>
+                            {producto.variantes?.length ? (
+                              <p className="mt-1 text-[11px] font-medium text-[#e5c65c]">Ver opciones &gt;</p>
+                            ) : null}
+                          </div>
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.9 }}
+                            transition={{ duration: 0.16, ease: 'easeOut' }}
+                            onClick={() => producto.variantes?.length ? openProductInfo(producto) : addToCart(producto)}
+                            disabled={isStoreClosed}
+                            aria-label={isStoreClosed ? 'Local cerrado' : producto.variantes?.length ? `Ver opciones de ${producto.nombre}` : `Agregar ${producto.nombre} al carrito`}
+                            className="absolute bottom-3 right-3 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-[#f2d879]/80 bg-[#d4af37]/90 text-slate-950 shadow-md shadow-black/40 transition-colors hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70"
+                          >
+                            <Plus className="h-5 w-5" strokeWidth={2.25} />
+                          </motion.button>
                         </article>
                       ))}
                     </motion.div>
