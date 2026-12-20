@@ -337,6 +337,17 @@ function ProductSection({
                   >
                     Editar
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(`¿Eliminar ${product.nombre}? Esta acción no se puede deshacer.`)) {
+                        void handleDeleteProduct(product.id);
+                      }
+                    }}
+                    className="min-h-10 shrink-0 rounded-lg bg-red-600 px-3 text-xs font-bold text-white"
+                  >
+                    Eliminar
+                  </button>
                 </article>
               );
             })}
@@ -1146,8 +1157,14 @@ export default function AdminPanel() {
   };
 
   const handleDeleteProduct = async (id: string) => {
-    await pedidosService.deleteProduct(id);
-    await fetchAdminData();
+    try {
+      await pedidosService.deleteProduct(id);
+      await fetchAdminData();
+      toast.success('Producto eliminado');
+    } catch (error) {
+      console.error('Error eliminando producto:', error);
+      toast.error('No se pudo eliminar el producto');
+    }
   };
 
   const handleSaveProducto = async (e?: React.FormEvent) => {
