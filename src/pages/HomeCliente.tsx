@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Banknote, Clock, Copy, CreditCard, Home, MapPin, Search, ShoppingBag, Store, Truck, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowLeft, Banknote, Clock, Copy, CreditCard, Home, MapPin, Plus, Search, ShoppingBag, ShoppingCart, Store, Truck, X } from 'lucide-react';
+import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -109,12 +109,17 @@ export default function HomeCliente() {
   const [categories, setCategories] = useState<Categoria[]>([]);
   const [products, setProducts] = useState<Producto[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Producto | null>(null);
+  const [addToast, setAddToast] = useState<{ nombre: string; id: number } | null>(null);
+  const [cartPulse, setCartPulse] = useState(0);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
   const [submitting, setSubmitting] = useState(false);
   const [misPuntos, setMisPuntos] = useState(0);
   const [premioAgregado, setPremioAgregado] = useState(false);
   const [cargandoCanje, setCargandoCanje] = useState(false);
+  const { scrollY } = useScroll();
+  const headerOpacity = useTransform(scrollY, [0, 120], [1, 0]);
   const isStoreClosed = config?.abierto === false;
   const puntosRequeridos = Number(config?.puntos_requeridos || 0);
   const productoPremio = products.find((product) => product.id === config?.puntos_premio_producto_id) || null;
@@ -282,7 +287,43 @@ export default function HomeCliente() {
       if (existing) return prev.map((item) => (item.id === producto.id && !item.esPremio ? { ...item, cantidad: item.cantidad + 1 } : item));
       return [...prev, { id: producto.id, nombre: producto.nombre, descripcion: producto.descripcion, precio: producto.precio, cantidad: 1 }];
     });
+    setAddToast((previous) => ({ nombre: producto.nombre, id: (previous?.id || 0) + 1 }));
+    setCartPulse((previous) => previous + 1);
+    if (typeof navigator !== 'undefined') {
+      try {
+        navigator.vibrate?.(30);
+      } catch (error) {
+        console.warn('No se pudo activar la vibración del dispositivo:', error);
+      }
+    }
+    if (typeof window !== 'undefined' && 'AudioContext' in window) {
+      try {
+        const audioContext = new AudioContext();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        const now = audioContext.currentTime;
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(660, now);
+        oscillator.frequency.exponentialRampToValueAtTime(520, now + 0.3);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.035, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.onended = () => void audioContext.close();
+        oscillator.start(now);
+        oscillator.stop(now + 0.3);
+      } catch (error) {
+        console.warn('No se pudo reproducir el sonido de confirmación:', error);
+      }
+    }
   };
+
+  useEffect(() => {
+    if (!addToast) return;
+    const timeout = window.setTimeout(() => setAddToast(null), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [addToast]);
 
   const agregarPremioGratis = async () => {
     if (!clubActivo || !productoPremio || premioAgregado || cargandoCanje || misPuntos < puntosRequeridos) return;
@@ -331,6 +372,7 @@ export default function HomeCliente() {
   const subtotal = cart.reduce((sum, item) => sum + item.precio * item.cantidad, 0);
   const envio = subtotal > 0 ? (deliveryMethod === 'delivery' ? 1500 : 0) : 0;
   const total = subtotal + envio;
+  const cartItemCount = cart.reduce((sum, item) => sum + item.cantidad, 0);
 
   const copyValue = async (value: string, field: string) => {
     if (!value) return;
@@ -495,20 +537,22 @@ export default function HomeCliente() {
   }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#0f172a] text-slate-100">
+    <div className="min-h-screen overflow-x-clip bg-[#0f172a] text-slate-100">
       <div className="flex min-h-screen w-full min-w-0 flex-col">
         <div className="w-full min-w-0 bg-[#0f172a]">
-          <div className="relative">
-            {config?.portada_url ? <img src={config.portada_url} alt="Portada" className="h-56 w-full object-cover" /> : <div className="h-56 w-full bg-gradient-to-br from-[#d4af37]/20 via-slate-900 to-[#f59e0b]/10" />}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-transparent to-transparent" />
-            <div className="absolute left-1/2 top-[140px] flex h-24 w-24 -translate-x-1/2 items-center justify-center rounded-full border border-[#d4af37] bg-[#0f172a]">
-              {config?.logo_url ? <img src={config.logo_url} alt="Logo" className="h-full w-full rounded-full object-cover" /> : <div className="text-3xl font-semibold text-[#d4af37]">LF</div>}
+          <motion.div style={{ opacity: headerOpacity }}>
+            <div className="relative">
+              {config?.portada_url ? <img src={config.portada_url} alt="Portada" className="h-56 w-full object-cover" /> : <div className="h-56 w-full bg-gradient-to-br from-[#d4af37]/20 via-slate-900 to-[#f59e0b]/10" />}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-transparent to-transparent" />
+              <div className="absolute left-1/2 top-[140px] flex h-24 w-24 -translate-x-1/2 items-center justify-center rounded-full border border-[#d4af37] bg-[#0f172a]">
+                {config?.logo_url ? <img src={config.logo_url} alt="Logo" className="h-full w-full rounded-full object-cover" /> : <div className="text-3xl font-semibold text-[#d4af37]">LF</div>}
+              </div>
             </div>
-          </div>
+          </motion.div>
 
           <div className="min-w-0 pb-24">
             <section className="min-w-0">
-              <div className="flex min-w-0 flex-col items-center px-4 pb-3 pt-14 text-center">
+              <motion.div style={{ opacity: headerOpacity }} className="flex min-w-0 flex-col items-center px-4 pb-3 pt-14 text-center">
                 <h1 className="break-words text-3xl font-bold text-white sm:text-4xl">{config?.nombre || 'Lo de Fiore'}</h1>
                 <p className="mt-1 text-sm text-slate-300 sm:text-base">{config?.subtitulo || config?.descripcion || 'Rotisería y Comidas'}</p>
                 {config?.descripcion ? <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-300">{config.descripcion}</p> : null}
@@ -516,48 +560,50 @@ export default function HomeCliente() {
                   <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-[#d4af37]" />{config?.direccion || 'Río Dulce 657, Florencio Varela'}</span>
                   <span className="inline-flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /><span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />Horario de hoy: {config?.hora_apertura || '19:00'} hs a {config?.hora_cierre || '23:00'} hs</span>
                 </div>
-              </div>
+              </motion.div>
 
-                <div className="min-w-0">
+              <div className="min-w-0">
                   <label className="mx-3 flex min-w-0 items-center gap-2 border-b border-slate-700/80 px-2 py-2 sm:mx-5">
                     <Search className="h-5 w-5 text-slate-400" />
                     <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar producto por nombre..." className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500" />
                   </label>
-                  <div
-                    ref={categoriesCarouselRef}
-                    onScroll={(event) => {
-                      const carousel = event.currentTarget;
-                      const slides = Array.from(carousel.querySelectorAll<HTMLElement>('[data-category-slide]'));
-                      const viewportCenter = carousel.scrollLeft + carousel.clientWidth / 2;
-                      const carouselRect = carousel.getBoundingClientRect();
-                      const closest = slides.reduce(
-                        (nearest, slide, index) => {
-                          const slideRect = slide.getBoundingClientRect();
-                          const slideCenter = carousel.scrollLeft + slideRect.left - carouselRect.left + slideRect.width / 2;
-                          const distance = Math.abs(slideCenter - viewportCenter);
-                          return distance < nearest.distance ? { index, distance } : nearest;
-                        },
-                        { index: 0, distance: Number.POSITIVE_INFINITY }
-                      );
-                      const closestCategory = categoryOptions[closest.index];
-                      setActiveCategoryIndex((current) => current === closest.index ? current : closest.index);
-                      if (closestCategory) {
-                        setSelectedCategory((current) => current === closestCategory.id ? current : closestCategory.id);
-                      }
-                    }}
-                    className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-contain px-4 py-2 scroll-smooth"
-                    style={{ scrollbarWidth: 'none' }}
-                  >
-                    {categoryOptions.map((category, index) => (
-                      <button
-                        key={category.id}
-                        data-category-slide
-                        onClick={() => scrollToCategory(index)}
-                        className={`min-h-9 flex-none snap-center whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors duration-300 ease-out ${selectedCategory === category.id ? 'border-[#d4af37] text-[#d4af37]' : 'border-transparent text-slate-300 hover:text-white'}`}
-                      >
-                        {category.nombre}
-                      </button>
-                    ))}
+                  <div className="sticky top-0 z-20 border-y border-[#d4af37]/10 bg-[#0f172a]/95 backdrop-blur-md">
+                    <div
+                      ref={categoriesCarouselRef}
+                      onScroll={(event) => {
+                        const carousel = event.currentTarget;
+                        const slides = Array.from(carousel.querySelectorAll<HTMLElement>('[data-category-slide]'));
+                        const viewportCenter = carousel.scrollLeft + carousel.clientWidth / 2;
+                        const carouselRect = carousel.getBoundingClientRect();
+                        const closest = slides.reduce(
+                          (nearest, slide, index) => {
+                            const slideRect = slide.getBoundingClientRect();
+                            const slideCenter = carousel.scrollLeft + slideRect.left - carouselRect.left + slideRect.width / 2;
+                            const distance = Math.abs(slideCenter - viewportCenter);
+                            return distance < nearest.distance ? { index, distance } : nearest;
+                          },
+                          { index: 0, distance: Number.POSITIVE_INFINITY }
+                        );
+                        const closestCategory = categoryOptions[closest.index];
+                        setActiveCategoryIndex((current) => current === closest.index ? current : closest.index);
+                        if (closestCategory) {
+                          setSelectedCategory((current) => current === closestCategory.id ? current : closestCategory.id);
+                        }
+                      }}
+                      className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-contain px-4 py-2 scroll-smooth"
+                      style={{ scrollbarWidth: 'none' }}
+                    >
+                      {categoryOptions.map((category, index) => (
+                        <button
+                          key={category.id}
+                          data-category-slide
+                          onClick={() => scrollToCategory(index)}
+                          className={`min-h-9 flex-none snap-center whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors duration-300 ease-out ${selectedCategory === category.id ? 'border-[#d4af37] text-[#d4af37]' : 'border-transparent text-slate-300 hover:text-white'}`}
+                        >
+                          {category.nombre}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -570,8 +616,13 @@ export default function HomeCliente() {
                       transition={{ duration: 0.28, ease: 'easeOut' }}
                       className="grid grid-cols-3 gap-[2px]"
                     >
-                      {(filteredProducts || []).map((producto) => (
-                        <motion.article key={producto.id} whileTap={{ scale: 0.98 }} className="group relative aspect-square min-w-0 overflow-hidden bg-slate-900">
+                      {(filteredProducts || []).length === 0 ? (
+                        <div className="col-span-3 flex min-h-52 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-slate-400">
+                          <span className="text-3xl" aria-hidden="true">🍕</span>
+                          <p>Por ahora no hay productos en esta categoría</p>
+                        </div>
+                      ) : (filteredProducts || []).map((producto) => (
+                        <article key={producto.id} className="group relative aspect-square min-w-0 overflow-hidden bg-slate-900">
                             {producto.imagen_url ? (
                               <img
                                 src={producto.imagen_url}
@@ -587,12 +638,29 @@ export default function HomeCliente() {
                             )}
                             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-2 pb-2 pt-8">
                               <h3 className="line-clamp-2 text-xs font-semibold leading-tight text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)] sm:text-sm">{producto.nombre}</h3>
-                              <span className="mt-1 inline-flex max-w-full rounded-full bg-[#d4af37] px-2 py-0.5 text-[10px] font-bold text-slate-950 sm:text-xs">{formatCurrency(producto.precio)}</span>
+                              <div className="mt-1 flex items-center gap-1.5">
+                                <span className="inline-flex max-w-[65%] truncate rounded-full bg-[#d4af37] px-2 py-0.5 text-[10px] font-bold text-slate-950 sm:text-xs">{formatCurrency(producto.precio)}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedProduct(producto)}
+                                  className="rounded-full border border-[#d4af37]/70 bg-slate-950/65 px-2 py-0.5 text-[11px] font-medium leading-tight text-[#d4af37] backdrop-blur-sm transition hover:bg-slate-900/90"
+                                >
+                                  Info
+                                </button>
+                              </div>
                             </div>
-                            <button onClick={() => addToCart(producto)} disabled={isStoreClosed} aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`} className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#d4af37] text-xl font-semibold leading-none text-slate-950 shadow-md transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70">
-                                +
-                              </button>
-                        </motion.article>
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.9 }}
+                              transition={{ duration: 0.16, ease: 'easeOut' }}
+                              onClick={() => addToCart(producto)}
+                              disabled={isStoreClosed}
+                              aria-label={isStoreClosed ? 'Local cerrado' : `Agregar ${producto.nombre} al carrito`}
+                              className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full border border-[#d4af37]/80 bg-[#d4af37]/75 text-slate-950 shadow-sm shadow-black/30 backdrop-blur-sm transition-colors hover:bg-[#e2c76f]/90 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70"
+                            >
+                              <Plus className="h-3.5 w-3.5" strokeWidth={2.25} />
+                            </motion.button>
+                        </article>
                       ))}
                     </motion.div>
                   </AnimatePresence>
@@ -615,13 +683,87 @@ export default function HomeCliente() {
             </div>
           </div>
 
-          <div className="fixed bottom-16 left-0 right-0 z-30 px-3 pb-2 sm:px-5">
-            <button onClick={() => setIsCartOpen(true)} disabled={isStoreClosed} className="mx-auto flex w-full items-center justify-between rounded-full bg-[#d4af37] px-4 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-black/30 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-60">
-              <span>🛒 {cart.reduce((sum, item) => sum + item.cantidad, 0)} items</span>
-              <span>Total: {formatCurrency(total)}</span>
-              <span>Ver mi pedido</span>
-            </button>
-          </div>
+          <motion.button
+            key={cartPulse}
+            type="button"
+            onClick={() => setIsCartOpen(true)}
+            disabled={isStoreClosed}
+            aria-label={`Abrir carrito${cartItemCount ? `, ${cartItemCount} productos` : ''}`}
+            animate={cartPulse ? { scale: [1, 1.1, 1] } : { scale: 1 }}
+            transition={{ duration: 0.42, ease: 'easeOut' }}
+            className="fixed bottom-[90px] right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-[#d4af37] text-slate-950 shadow-lg shadow-black/35 transition-colors hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <ShoppingCart className="h-6 w-6" strokeWidth={2.25} />
+            {cartItemCount > 0 ? (
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#0f172a] bg-white px-1 text-[10px] font-bold leading-none text-slate-950">
+                {cartItemCount}
+              </span>
+            ) : null}
+          </motion.button>
+          <AnimatePresence>
+            {addToast ? (
+              <motion.button
+                type="button"
+                key={addToast.id}
+                initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+                onClick={() => {
+                  setSelectedProduct(null);
+                  setIsCartOpen(true);
+                }}
+                className="fixed bottom-[158px] left-1/2 z-50 max-w-[calc(100%-32px)] -translate-x-1/2 rounded-full border border-[#f2d879]/70 bg-[#d4af37] px-4 py-2.5 text-center text-xs font-semibold text-slate-950 shadow-lg shadow-black/30"
+              >
+                Agregaste {addToast.nombre} x1 - Ver carrito
+              </motion.button>
+            ) : null}
+          </AnimatePresence>
+          <AnimatePresence>
+            {selectedProduct ? (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="fixed inset-0 z-40 overflow-y-auto bg-[#0f172a]"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Información de ${selectedProduct.nombre}`}
+              >
+                <div className="mx-auto min-h-full w-full max-w-2xl pb-8">
+                  <div className="relative">
+                    {selectedProduct.imagen_url ? (
+                      <img src={selectedProduct.imagen_url} alt={selectedProduct.nombre} className="h-[42vh] min-h-64 w-full object-cover" />
+                    ) : (
+                      <div className="flex h-[42vh] min-h-64 items-center justify-center bg-slate-900 text-slate-500">Sin imagen</div>
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-transparent to-black/20" />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProduct(null)}
+                      className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/65 px-3 py-2 text-sm text-white backdrop-blur-sm"
+                    >
+                      <ArrowLeft className="h-4 w-4" /> Volver
+                    </button>
+                  </div>
+                  <div className="relative -mt-8 space-y-4 px-5">
+                    <h2 className="text-2xl font-bold text-white">{selectedProduct.nombre}</h2>
+                    <p className="inline-flex rounded-full bg-[#d4af37] px-3 py-1 text-sm font-bold text-slate-950">{formatCurrency(selectedProduct.precio)}</p>
+                    <p className="whitespace-pre-wrap text-sm leading-7 text-slate-300">{selectedProduct.descripcion || 'Sin descripción disponible.'}</p>
+                    <button
+                      type="button"
+                      onClick={() => addToCart(selectedProduct)}
+                      disabled={isStoreClosed}
+                      className="w-full rounded-full bg-[#d4af37] px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      Agregar al carrito
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
           <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-[#d4af37]/15 bg-[#111827]/95 backdrop-blur">
             <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
               <button className="flex flex-1 flex-col items-center gap-1 text-sm text-[#d4af37]"><Home className="h-5 w-5" />Menú</button>
