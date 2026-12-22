@@ -567,19 +567,6 @@ export default function HomeCliente() {
   };
 
   useEffect(() => {
-    if (!selectedProduct || photoVariants.length === 0) return;
-
-    const interval = window.setInterval(() => {
-      const carousel = productDetailsCarouselRef.current;
-      if (!carousel) return;
-      const nextSlide = (activeProductSlideRef.current + 1) % (photoVariants.length + 1);
-      carousel.scrollTo({ left: nextSlide * carousel.clientWidth, behavior: 'smooth' });
-    }, 3000);
-
-    return () => window.clearInterval(interval);
-  }, [photoVariants.length, selectedProduct?.id]);
-
-  useEffect(() => {
     if (!selectedProduct) return;
     activeProductSlideRef.current = 0;
     setActiveProductSlide(0);
