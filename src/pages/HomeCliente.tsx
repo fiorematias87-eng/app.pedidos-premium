@@ -204,6 +204,8 @@ export default function HomeCliente() {
   const [categoryCarouselEndPadding, setCategoryCarouselEndPadding] = useState(32);
   const selectedCategoryRef = useRef('all');
   const categoryScrollTimeoutRef = useRef<number | null>(null);
+  const [activeBannerSlide, setActiveBannerSlide] = useState(0);
+  const bannerSlideRef = useRef(0);
   const [flyingCartItems, setFlyingCartItems] = useState<FlyingCartItem[]>([]);
   const cartButtonRef = useRef<HTMLButtonElement>(null);
   const addSoundRef = useRef<HTMLAudioElement | null>(null);
@@ -265,6 +267,12 @@ export default function HomeCliente() {
   const photoVariants = productVariants.filter((variant) => Boolean(variant.foto?.trim()));
   const textVariants = productVariants.filter((variant) => !variant.foto?.trim());
   const selectedTextVariant = textVariants.find((variant) => variant.id === selectedProductVariantId) || null;
+  const bannerSlides = useMemo(() => {
+    const slides: ProductImageSlide[] = [];
+    if (config?.portada_url) slides.push({ url: config.portada_url, alt: 'Portada' });
+    products.forEach((product) => slides.push(...getProductImageSlides(product)));
+    return slides.filter((image, index) => slides.findIndex((candidate) => candidate.url === image.url) === index);
+  }, [config?.portada_url, products]);
 
   useEffect(() => {
     document.title = config?.nombre ? `${config.nombre} | Tienda` : 'Lo de Fiore | Tienda';
@@ -365,6 +373,20 @@ export default function HomeCliente() {
       console.warn('No se pudo reproducir el sonido del carrusel:', error);
     });
   }, []);
+
+  useEffect(() => {
+    bannerSlideRef.current = 0;
+    setActiveBannerSlide(0);
+    if (bannerSlides.length < 2) return;
+
+    const interval = window.setInterval(() => {
+      const nextSlide = (bannerSlideRef.current + 1) % bannerSlides.length;
+      bannerSlideRef.current = nextSlide;
+      setActiveBannerSlide(nextSlide);
+    }, 5000);
+
+    return () => window.clearInterval(interval);
+  }, [bannerSlides]);
 
   useEffect(() => () => {
     if (categoryScrollTimeoutRef.current !== null) {
@@ -865,7 +887,22 @@ export default function HomeCliente() {
         <div className="w-full min-w-0 bg-[#0f172a]">
           <motion.div style={{ opacity: headerOpacity }}>
             <div className="relative">
-              {config?.portada_url ? <img src={config.portada_url} alt="Portada" className="h-56 w-full object-cover" /> : <div className="h-56 w-full bg-gradient-to-br from-[#d4af37]/20 via-slate-900 to-[#f59e0b]/10" />}
+              <div className="relative h-56 w-full overflow-hidden bg-gradient-to-br from-[#d4af37]/20 via-slate-900 to-[#f59e0b]/10">
+                {bannerSlides.length > 0 ? (
+                  <AnimatePresence mode="sync" initial={false}>
+                    <motion.img
+                      key={bannerSlides[activeBannerSlide]?.url}
+                      src={bannerSlides[activeBannerSlide]?.url}
+                      alt={bannerSlides[activeBannerSlide]?.alt || 'Imagen de la tienda'}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.6 }}
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  </AnimatePresence>
+                ) : null}
+              </div>
               <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-transparent to-transparent" />
               <div className="absolute left-1/2 top-[140px] flex h-24 w-24 -translate-x-1/2 items-center justify-center rounded-full border border-[#d4af37] bg-[#0f172a]">
                 {config?.logo_url ? <img src={config.logo_url} alt="Logo" className="h-full w-full rounded-full object-cover" /> : <div className="text-3xl font-semibold text-[#d4af37]">LF</div>}
