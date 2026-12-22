@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
+import { BellOff, BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -768,8 +768,11 @@ export default function AdminPanel() {
   const [pulse, setPulse] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersLoadError, setOrdersLoadError] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(() => window.localStorage.getItem('admin_order_sound_enabled') !== 'false');
+  const [newOrderAlerts, setNewOrderAlerts] = useState<Pedido[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [ordersFocusSignal, setOrdersFocusSignal] = useState(0);
+  const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
   const [activeAdminNav, setActiveAdminNav] = useState('inicio');
   const [adminView, setAdminView] = useState('inicio');
   const [localDataTab, setLocalDataTab] = useState<'datos' | 'pagos' | 'horarios'>('datos');
@@ -806,10 +809,20 @@ export default function AdminPanel() {
   const [showDriverModal, setShowDriverModal] = useState(false);
   const [driverForm, setDriverForm] = useState({ nombre: '', telefono: '', usuario: '', pin: '' });
   const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, pedidosHoy: 0, weeklySales: [] });
+  const soundEnabledRef = useRef(soundEnabled);
+  const pendingOrderAlerts = useRef<Pedido[]>([]);
+  const alertBatchTimer = useRef<number | null>(null);
+  const notificationTimers = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     document.title = config.nombre ? `${config.nombre} | Admin` : 'Panel de administración';
   }, [config.nombre]);
+
+  soundEnabledRef.current = soundEnabled;
+
+  useEffect(() => {
+    window.localStorage.setItem('admin_order_sound_enabled', String(soundEnabled));
+  }, [soundEnabled]);
 
   useEffect(() => {
     const unlockAlerts = () => {
@@ -825,6 +838,16 @@ export default function AdminPanel() {
       window.removeEventListener('keydown', unlockAlerts);
       void orderAudioContext.current?.close();
     };
+  }, []);
+
+  useEffect(() => {
+    if (!('Notification' in window) || Notification.permission !== 'default') return;
+    const permissionRequested = window.localStorage.getItem('admin_notification_permission_requested');
+    if (permissionRequested) return;
+    window.localStorage.setItem('admin_notification_permission_requested', 'true');
+    void Notification.requestPermission().catch((error) => {
+      console.error('No se pudo solicitar permiso para notificaciones:', error);
+    });
   }, []);
 
   const fetchStoreConfig = async () => {
@@ -1096,8 +1119,44 @@ export default function AdminPanel() {
         // eslint-disable-next-line no-console
         console.log('[REALTIME][pedidos_realtime]', payload);
         if (payload.eventType === 'INSERT' && (payload.new as Pedido).estado === 'pendiente') {
-          playAttentionTone();
+          const newOrder = payload.new as Pedido;
+          pendingOrderAlerts.current.push(newOrder);
+          if (alertBatchTimer.current === null) {
+            alertBatchTimer.current = window.setTimeout(() => {
+              const incomingOrders = pendingOrderAlerts.current.splice(0);
+              alertBatchTimer.current = null;
+              if (incomingOrders.length && soundEnabledRef.current) {
+                playAttentionTone();
+              }
+            }, 400);
+          }
           if ('vibrate' in navigator) navigator.vibrate?.([180, 90, 180]);
+
+          setNewOrderAlerts((current) => [...current, newOrder]);
+          const alertTimer = window.setTimeout(() => {
+            setNewOrderAlerts((current) => current.filter((order) => order.id !== newOrder.id));
+            notificationTimers.current.delete(newOrder.id);
+          }, 8000);
+          notificationTimers.current.set(newOrder.id, alertTimer);
+
+          const itemSummary = newOrder.items?.map((item) => `${item.nombre} x${item.cantidad || 1}`).join(', ') || 'Pedido sin detalle';
+          const notificationBody = `${newOrder.cliente_nombre || 'Cliente'} - ${itemSummary} - ${formatCurrency(Number(newOrder.total || 0))}`;
+          if ('Notification' in window && Notification.permission === 'granted') {
+            try {
+              const systemNotification = new Notification('Nuevo pedido', {
+                body: notificationBody,
+                tag: newOrder.id,
+              });
+              systemNotification.onclick = () => {
+                systemNotification.close();
+                window.focus();
+                openOrderInList(newOrder.id);
+              };
+              window.setTimeout(() => systemNotification.close(), 8000);
+            } catch (error) {
+              console.error('No se pudo mostrar la notificación del sistema:', error);
+            }
+          }
         }
         await refreshOrders();
         await loadTodayMetrics();
@@ -1150,28 +1209,58 @@ export default function AdminPanel() {
       void supabase.removeChannel(driversChannel);
       void supabase.removeChannel(publicChannel);
       window.removeEventListener('online', handleOnline);
+      if (alertBatchTimer.current !== null) window.clearTimeout(alertBatchTimer.current);
+      notificationTimers.current.forEach((timer) => window.clearTimeout(timer));
+      notificationTimers.current.clear();
     };
   }, []);
 
   const playAttentionTone = () => {
-    try {
-      const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioContextConstructor) return;
-      const ctx = orderAudioContext.current || new AudioContextConstructor();
-      orderAudioContext.current = ctx;
-      if (ctx.state === 'suspended') void ctx.resume();
-      const oscillator = ctx.createOscillator();
-      const gain = ctx.createGain();
-      oscillator.type = 'sine';
-      oscillator.frequency.value = 880;
-      gain.gain.value = 0.15;
-      oscillator.connect(gain);
-      gain.connect(ctx.destination);
-      oscillator.start();
-      oscillator.stop(ctx.currentTime + 0.15);
-    } catch {
-      // No audio support
+    const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioContextConstructor) {
+      console.warn('Este navegador no soporta audio para las alertas de pedidos.');
+      return;
     }
+
+    let ctx = orderAudioContext.current;
+    try {
+      ctx ||= new AudioContextConstructor();
+    } catch (error) {
+      console.error('No se pudo iniciar el audio para las alertas de pedidos:', error);
+      return;
+    }
+    orderAudioContext.current = ctx;
+    void ctx.resume().then(() => {
+      const startTime = ctx.currentTime;
+      [880, 1320].forEach((frequency, index) => {
+        const start = startTime + index * 0.22;
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.14, start + 0.025);
+        gain.gain.setValueAtTime(0.14, start + 0.16);
+        gain.gain.linearRampToValueAtTime(0, start + 0.22);
+        oscillator.connect(gain);
+        gain.connect(ctx.destination);
+        oscillator.start(start);
+        oscillator.stop(start + 0.23);
+      });
+    }).catch((error: unknown) => {
+      console.error('No se pudo reproducir el sonido de pedido nuevo:', error);
+    });
+  };
+
+  const openOrderInList = (orderId: string) => {
+    setNewOrderAlerts((current) => current.filter((order) => order.id !== orderId));
+    setAdminView('pedidos');
+    setActiveAdminNav('pedidos');
+    setFocusOrderId(orderId);
+    setOrdersFocusSignal((previous) => previous + 1);
+    setExpanded((previous) => ({ ...previous, pedidos: true }));
+    setMoreOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleAdvanceStatus = async (order: Pedido, nextState: EstadoPedido) => {
@@ -2018,6 +2107,29 @@ export default function AdminPanel() {
           button, a, input, select, textarea, nav, header, footer, .rounded-[32px], .border, .bg-[#07111f] { display: none !important; }
         }
       `}</style>
+      {newOrderAlerts.length > 0 ? (
+        <div className="fixed right-4 top-4 z-[100] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2" role="region" aria-label="Notificaciones de pedidos nuevos" aria-live="polite">
+          {newOrderAlerts.map((order) => {
+            const itemSummary = order.items?.map((item) => `${item.nombre} x${item.cantidad || 1}`).join(', ') || 'Pedido sin detalle';
+            return (
+              <button
+                key={order.id}
+                type="button"
+                onClick={() => openOrderInList(order.id)}
+                className="flex min-h-0 items-start gap-3 rounded-2xl border border-emerald-700/60 bg-[#075e54] p-4 text-left text-white shadow-2xl transition hover:bg-[#064e46]"
+              >
+                <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-emerald-200" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold">Nuevo pedido</span>
+                  <span className="mt-1 block break-words text-sm text-emerald-50">
+                    {order.cliente_nombre || 'Cliente'} - {itemSummary} - {formatCurrency(Number(order.total || 0))}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       <div className="w-full max-w-none min-w-0 px-3 py-3 sm:px-6 sm:py-6 lg:py-5 lg:pr-8 lg:pl-64">
         <div className="min-w-0 rounded-3xl border border-orange-100 bg-white p-4 shadow-xl shadow-slate-900/5 sm:rounded-[32px] sm:p-7">
           <div id="admin-home" className="static -mx-4 -mt-4 border-b border-slate-200 bg-white px-3 pb-2 pt-2 sm:-mx-7 sm:-mt-7 sm:px-7 sm:pb-3 sm:pt-5">
@@ -2026,6 +2138,23 @@ export default function AdminPanel() {
               <h1 className="truncate whitespace-nowrap text-lg font-bold text-slate-950">ComandasYa • Centro de control</h1>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-label={soundEnabled ? 'Silenciar sonido de pedidos' : 'Activar sonido de pedidos'}
+                aria-pressed={soundEnabled}
+                onClick={() => {
+                  const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext;
+                  if (AudioContextConstructor) {
+                    orderAudioContext.current ||= new AudioContextConstructor();
+                    if (orderAudioContext.current.state === 'suspended') void orderAudioContext.current.resume();
+                  }
+                  setSoundEnabled((enabled) => !enabled);
+                }}
+                className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-semibold shadow-sm sm:px-3 ${soundEnabled ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-100 text-slate-600'}`}
+              >
+                {soundEnabled ? <BellRing className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
+                <span className="hidden sm:inline">{soundEnabled ? 'Sonido activo' : 'Sonido silenciado'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => { setShowOrdersModal(true); void loadHistory(1); }}
@@ -2066,6 +2195,7 @@ export default function AdminPanel() {
                 setAdminView('pedidos');
                 setActiveAdminNav('pedidos');
                 setMoreOpen(false);
+                setFocusOrderId(null);
                 setOrdersFocusSignal((previous) => previous + 1);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
@@ -2424,7 +2554,7 @@ export default function AdminPanel() {
                 <h2 className="text-xl font-bold text-slate-950 sm:text-2xl">{adminView === 'inicio' ? 'Pedidos en Vivo' : 'Gestión de Pedidos'}</h2>
                 <p className="mt-1 text-sm text-slate-600">{pendingOrdersCount} pedidos nuevos · {pedidosHoy} pedidos hoy · {formatCurrency(ventasHoy)} recaudado</p>
               </div>
-              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} weeklySales={todayMetrics.weeklySales} activeDrivers={activeRepartidores} focusNewOrdersSignal={ordersFocusSignal} ordersLoading={ordersLoading} ordersError={ordersLoadError} onViewHistory={() => { setShowOrdersModal(true); void loadHistory(1); }} onRetryOrders={() => { setOrdersLoading(true); void refreshOrders(); }} />
+              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} weeklySales={todayMetrics.weeklySales} activeDrivers={activeRepartidores} focusNewOrdersSignal={ordersFocusSignal} focusOrderId={focusOrderId} ordersLoading={ordersLoading} ordersError={ordersLoadError} onViewHistory={() => { setShowOrdersModal(true); void loadHistory(1); }} onRetryOrders={() => { setOrdersLoading(true); void refreshOrders(); }} />
             </section>
           ) : null}
 

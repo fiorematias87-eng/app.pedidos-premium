@@ -18,6 +18,7 @@ type KanbanOrdersProps = {
   weeklySales: Array<{ date: string; day: string; total: number }>;
   activeDrivers: Repartidor[];
   focusNewOrdersSignal?: number;
+  focusOrderId?: string | null;
   ordersLoading: boolean;
   ordersError: boolean;
   onViewHistory: () => void;
@@ -190,6 +191,7 @@ export default function KanbanOrders({
   weeklySales,
   activeDrivers,
   focusNewOrdersSignal = 0,
+  focusOrderId = null,
   ordersLoading,
   ordersError,
   onViewHistory,
@@ -201,11 +203,11 @@ export default function KanbanOrders({
 
   useEffect(() => {
     if (focusNewOrdersSignal > 0) {
-      setSearch('');
+      setSearch(focusOrderId || '');
       setStatusFilter('nuevos');
-      setExpandedOrderId(null);
+      setExpandedOrderId(focusOrderId);
     }
-  }, [focusNewOrdersSignal]);
+  }, [focusNewOrdersSignal, focusOrderId]);
 
   const filteredOrders = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
