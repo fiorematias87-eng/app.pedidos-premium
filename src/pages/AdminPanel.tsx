@@ -785,7 +785,7 @@ export default function AdminPanel() {
   const [adminView, setAdminView] = useState('inicio');
   const [localDataTab, setLocalDataTab] = useState<'datos' | 'pagos' | 'horarios'>('datos');
   const [productFormRevision, setProductFormRevision] = useState(0);
-  const orderAudioContext = useRef<AudioContext | null>(null);
+  const orderAudioRef = useRef<HTMLAudioElement | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     pedidos: true,
     productos: true,
@@ -831,18 +831,34 @@ export default function AdminPanel() {
   }, [soundEnabled]);
 
   useEffect(() => {
+    const audio = new Audio('/sounds/notificacion.mp3');
+    audio.preload = 'auto';
+    audio.volume = 0.8;
+    audio.load();
+    orderAudioRef.current = audio;
+
     const unlockAlerts = () => {
-      const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioContextConstructor) return;
-      orderAudioContext.current ||= new AudioContextConstructor();
-      if (orderAudioContext.current.state === 'suspended') void orderAudioContext.current.resume();
+      if (!audio || audio.error || audio.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+      audio.muted = true;
+      void audio.play().then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+        window.removeEventListener('pointerdown', unlockAlerts);
+        window.removeEventListener('keydown', unlockAlerts);
+      }).catch((error: unknown) => {
+        audio.muted = false;
+        console.error('No se pudo habilitar el audio de pedidos:', error);
+      });
     };
-    window.addEventListener('pointerdown', unlockAlerts, { once: true });
-    window.addEventListener('keydown', unlockAlerts, { once: true });
+    window.addEventListener('pointerdown', unlockAlerts);
+    window.addEventListener('keydown', unlockAlerts);
+
     return () => {
       window.removeEventListener('pointerdown', unlockAlerts);
       window.removeEventListener('keydown', unlockAlerts);
-      void orderAudioContext.current?.close();
+      audio.pause();
+      orderAudioRef.current = null;
     };
   }, []);
 
@@ -1205,35 +1221,16 @@ export default function AdminPanel() {
   }, []);
 
   const playAttentionTone = () => {
-    const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContextConstructor) {
-      console.warn('Este navegador no soporta audio para las alertas de pedidos.');
+    const preloadedAudio = orderAudioRef.current;
+    if (!preloadedAudio) {
+      console.error('No se precargó el sonido de pedido nuevo.');
       return;
     }
 
-    let ctx = orderAudioContext.current;
-    try {
-      ctx ||= new AudioContextConstructor();
-    } catch (error) {
-      console.error('No se pudo iniciar el audio para las alertas de pedidos:', error);
-      return;
-    }
-    orderAudioContext.current = ctx;
-    void ctx.resume().then(() => {
-      const startTime = ctx.currentTime;
-      const oscillator = ctx.createOscillator();
-      const gain = ctx.createGain();
-      oscillator.type = 'sine';
-      oscillator.frequency.value = 1568;
-      gain.gain.setValueAtTime(0, startTime);
-      gain.gain.linearRampToValueAtTime(0.14, startTime + 0.015);
-      gain.gain.setValueAtTime(0.14, startTime + 0.07);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.4);
-      oscillator.connect(gain);
-      gain.connect(ctx.destination);
-      oscillator.start(startTime);
-      oscillator.stop(startTime + 0.4);
-    }).catch((error: unknown) => {
+    const audio = preloadedAudio.cloneNode(true) as HTMLAudioElement;
+    audio.currentTime = 0;
+    audio.volume = 0.8;
+    void audio.play().catch((error: unknown) => {
       console.error('No se pudo reproducir el sonido de pedido nuevo:', error);
     });
   };
@@ -2202,14 +2199,7 @@ export default function AdminPanel() {
                 type="button"
                 aria-label={soundEnabled ? 'Silenciar sonido de pedidos' : 'Activar sonido de pedidos'}
                 aria-pressed={soundEnabled}
-                onClick={() => {
-                  const AudioContextConstructor = window.AudioContext || (window as any).webkitAudioContext;
-                  if (AudioContextConstructor) {
-                    orderAudioContext.current ||= new AudioContextConstructor();
-                    if (orderAudioContext.current.state === 'suspended') void orderAudioContext.current.resume();
-                  }
-                  setSoundEnabled((enabled) => !enabled);
-                }}
+                onClick={() => setSoundEnabled((enabled) => !enabled)}
                 className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-semibold shadow-sm sm:px-3 ${soundEnabled ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-100 text-slate-600'}`}
               >
                 {soundEnabled ? <BellRing className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
