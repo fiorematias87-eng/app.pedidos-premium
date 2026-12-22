@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BellOff, BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
+import { BellOff, BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Smartphone, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -59,6 +59,13 @@ type TodayMetrics = {
   ventasHoy: number;
   pedidosHoy: number;
   weeklySales: Array<{ date: string; day: string; total: number }>;
+};
+
+type OrderNotificationPayload = {
+  customerName: string;
+  total: string;
+  orderId?: string;
+  url: string;
 };
 
 const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'created_at'>>): TodayMetrics => {
@@ -770,6 +777,7 @@ export default function AdminPanel() {
   const [ordersLoadError, setOrdersLoadError] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => window.localStorage.getItem('admin_order_sound_enabled') !== 'false');
   const [newOrderAlerts, setNewOrderAlerts] = useState<Pedido[]>([]);
+  const [testingNotification, setTestingNotification] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [ordersFocusSignal, setOrdersFocusSignal] = useState(0);
   const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
@@ -810,8 +818,6 @@ export default function AdminPanel() {
   const [driverForm, setDriverForm] = useState({ nombre: '', telefono: '', usuario: '', pin: '' });
   const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, pedidosHoy: 0, weeklySales: [] });
   const soundEnabledRef = useRef(soundEnabled);
-  const pendingOrderAlerts = useRef<Pedido[]>([]);
-  const alertBatchTimer = useRef<number | null>(null);
   const notificationTimers = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
@@ -1120,18 +1126,7 @@ export default function AdminPanel() {
         console.log('[REALTIME][pedidos_realtime]', payload);
         if (payload.eventType === 'INSERT' && (payload.new as Pedido).estado === 'pendiente') {
           const newOrder = payload.new as Pedido;
-          pendingOrderAlerts.current.push(newOrder);
-          if (alertBatchTimer.current === null) {
-            alertBatchTimer.current = window.setTimeout(() => {
-              const incomingOrders = pendingOrderAlerts.current.splice(0);
-              alertBatchTimer.current = null;
-              if (incomingOrders.length && soundEnabledRef.current) {
-                playAttentionTone();
-              }
-            }, 400);
-          }
-          if ('vibrate' in navigator) navigator.vibrate?.([180, 90, 180]);
-
+          if (soundEnabledRef.current) playAttentionTone();
           setNewOrderAlerts((current) => [...current, newOrder]);
           const alertTimer = window.setTimeout(() => {
             setNewOrderAlerts((current) => current.filter((order) => order.id !== newOrder.id));
@@ -1140,22 +1135,17 @@ export default function AdminPanel() {
           notificationTimers.current.set(newOrder.id, alertTimer);
 
           const itemSummary = newOrder.items?.map((item) => `${item.nombre} x${item.cantidad || 1}`).join(', ') || 'Pedido sin detalle';
-          const notificationBody = `${newOrder.cliente_nombre || 'Cliente'} - ${itemSummary} - ${formatCurrency(Number(newOrder.total || 0))}`;
+          const notificationTotal = formatCurrency(Number(newOrder.total || 0));
           if ('Notification' in window && Notification.permission === 'granted') {
-            try {
-              const systemNotification = new Notification('Nuevo pedido', {
-                body: notificationBody,
-                tag: newOrder.id,
-              });
-              systemNotification.onclick = () => {
-                systemNotification.close();
-                window.focus();
-                openOrderInList(newOrder.id);
-              };
-              window.setTimeout(() => systemNotification.close(), 8000);
-            } catch (error) {
+            void sendOrderNotification({
+              customerName: newOrder.cliente_nombre || 'Cliente',
+              total: notificationTotal,
+              orderId: newOrder.id,
+              url: `${window.location.origin}/admin?pedido=${encodeURIComponent(newOrder.id)}`,
+              body: itemSummary,
+            }).catch((error: unknown) => {
               console.error('No se pudo mostrar la notificación del sistema:', error);
-            }
+            });
           }
         }
         await refreshOrders();
@@ -1209,7 +1199,6 @@ export default function AdminPanel() {
       void supabase.removeChannel(driversChannel);
       void supabase.removeChannel(publicChannel);
       window.removeEventListener('online', handleOnline);
-      if (alertBatchTimer.current !== null) window.clearTimeout(alertBatchTimer.current);
       notificationTimers.current.forEach((timer) => window.clearTimeout(timer));
       notificationTimers.current.clear();
     };
@@ -1232,21 +1221,18 @@ export default function AdminPanel() {
     orderAudioContext.current = ctx;
     void ctx.resume().then(() => {
       const startTime = ctx.currentTime;
-      [880, 1320].forEach((frequency, index) => {
-        const start = startTime + index * 0.22;
-        const oscillator = ctx.createOscillator();
-        const gain = ctx.createGain();
-        oscillator.type = 'sine';
-        oscillator.frequency.value = frequency;
-        gain.gain.setValueAtTime(0, start);
-        gain.gain.linearRampToValueAtTime(0.14, start + 0.025);
-        gain.gain.setValueAtTime(0.14, start + 0.16);
-        gain.gain.linearRampToValueAtTime(0, start + 0.22);
-        oscillator.connect(gain);
-        gain.connect(ctx.destination);
-        oscillator.start(start);
-        oscillator.stop(start + 0.23);
-      });
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = 1568;
+      gain.gain.setValueAtTime(0, startTime);
+      gain.gain.linearRampToValueAtTime(0.14, startTime + 0.015);
+      gain.gain.setValueAtTime(0.14, startTime + 0.07);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.4);
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.start(startTime);
+      oscillator.stop(startTime + 0.4);
     }).catch((error: unknown) => {
       console.error('No se pudo reproducir el sonido de pedido nuevo:', error);
     });
@@ -1262,6 +1248,80 @@ export default function AdminPanel() {
     setMoreOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const sendOrderNotification = async (payload: OrderNotificationPayload & { body?: string }) => {
+    const title = 'Nuevo pedido';
+    const body = payload.body
+      ? `${payload.customerName} - ${payload.body} - ${payload.total}`
+      : `${payload.customerName} - ${payload.total}`;
+    const data = { url: payload.url, orderId: payload.orderId };
+
+    if ('serviceWorker' in navigator) {
+      const registration = await navigator.serviceWorker.ready;
+      if (registration.active) {
+        registration.active.postMessage({
+          type: 'SHOW_ORDER_NOTIFICATION',
+          notification: { title, body, data },
+        });
+        return;
+      }
+    }
+
+    const notification = new Notification(title, {
+      body,
+      icon: '/icons/admin-192.svg',
+      tag: payload.orderId || 'admin-test-notification',
+      data,
+    });
+    notification.onclick = () => {
+      notification.close();
+      window.focus();
+      if (payload.orderId) openOrderInList(payload.orderId);
+      else navigate('/admin');
+    };
+    window.setTimeout(() => notification.close(), 8000);
+  };
+
+  const handleTestMobileNotification = async () => {
+    if (!('Notification' in window)) {
+      toast.error('Este navegador no permite notificaciones. Probá con Chrome en Android.');
+      return;
+    }
+
+    setTestingNotification(true);
+    try {
+      let permission = Notification.permission;
+      if (permission === 'default') {
+        permission = await Notification.requestPermission();
+      }
+      if (permission !== 'granted') {
+        toast.error('Permití las notificaciones para este sitio desde los ajustes de Chrome.');
+        return;
+      }
+
+      if (soundEnabledRef.current) playAttentionTone();
+      await sendOrderNotification({
+        customerName: 'Prueba de notificación',
+        total: formatCurrency(1000),
+        url: `${window.location.origin}/admin`,
+      });
+      toast.success(soundEnabledRef.current
+        ? 'Notificación enviada con sonido.'
+        : 'Notificación enviada. El sonido está silenciado.');
+    } catch (error) {
+      console.error('Error al probar notificación en el celular:', error);
+      toast.error('No se pudo enviar la notificación de prueba.');
+    } finally {
+      setTestingNotification(false);
+    }
+  };
+
+  useEffect(() => {
+    const orderId = new URLSearchParams(window.location.search).get('pedido');
+    if (!orderId) return;
+    openOrderInList(orderId);
+    navigate('/admin', { replace: true });
+  }, []);
 
   const handleAdvanceStatus = async (order: Pedido, nextState: EstadoPedido) => {
     await handleStatusChange(order, nextState);
@@ -2154,6 +2214,15 @@ export default function AdminPanel() {
               >
                 {soundEnabled ? <BellRing className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
                 <span className="hidden sm:inline">{soundEnabled ? 'Sonido activo' : 'Sonido silenciado'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleTestMobileNotification()}
+                disabled={testingNotification}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-800 shadow-sm transition hover:bg-sky-100 sm:px-3 sm:text-xs"
+              >
+                <Smartphone className="h-4 w-4 shrink-0" />
+                {testingNotification ? 'Probando...' : 'Probar notificación en celu'}
               </button>
               <button
                 type="button"
