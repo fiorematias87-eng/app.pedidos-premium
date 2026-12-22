@@ -379,7 +379,6 @@ export default function HomeCliente() {
   const scrollToProductSlide = (index: number) => {
     const carousel = productDetailsCarouselRef.current;
     if (!carousel) return;
-    handleProductSlideChange(index);
     carousel.scrollTo({ left: index * carousel.clientWidth, behavior: 'smooth' });
     if (index > 0) setSelectedProductVariantId(null);
   };
