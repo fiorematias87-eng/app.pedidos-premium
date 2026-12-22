@@ -204,8 +204,11 @@ export default function HomeCliente() {
   const [categoryCarouselStartPadding, setCategoryCarouselStartPadding] = useState(0);
   const [categoryCarouselEndPadding, setCategoryCarouselEndPadding] = useState(32);
   const selectedCategoryRef = useRef('all');
-  const categoryScrollTimeoutRef = useRef<number | null>(null);
   const categoryCenterFrameRef = useRef<number | null>(null);
+  const categoryTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressCategoryClickUntilRef = useRef(0);
+  const categoryWheelLockedRef = useRef(false);
+  const categoryWheelTimeoutRef = useRef<number | null>(null);
   const productGridTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const suppressProductGridClickUntilRef = useRef(0);
   const [activeBannerSlide, setActiveBannerSlide] = useState(0);
@@ -407,11 +410,11 @@ export default function HomeCliente() {
   }, [bannerSlides]);
 
   useEffect(() => () => {
-    if (categoryScrollTimeoutRef.current !== null) {
-      window.clearTimeout(categoryScrollTimeoutRef.current);
-    }
     if (categoryCenterFrameRef.current !== null) {
       window.cancelAnimationFrame(categoryCenterFrameRef.current);
+    }
+    if (categoryWheelTimeoutRef.current !== null) {
+      window.clearTimeout(categoryWheelTimeoutRef.current);
     }
   }, []);
 
@@ -577,6 +580,52 @@ export default function HomeCliente() {
     centerCategory(index);
   };
 
+  const moveCategoryBy = (step: number) => {
+    const currentIndex = categoryOptions.findIndex(({ id }) => id === selectedCategoryRef.current);
+    const nextIndex = Math.max(0, Math.min(categoryOptions.length - 1, currentIndex + step));
+    if (nextIndex !== currentIndex) scrollToCategory(nextIndex);
+  };
+
+  const handleCategoryTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    if (!touch) return;
+    categoryTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleCategoryTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    const start = categoryTouchStartRef.current;
+    categoryTouchStartRef.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch) return;
+
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    if (Math.abs(deltaX) < 40 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
+
+    suppressCategoryClickUntilRef.current = Date.now() + 400;
+    moveCategoryBy(deltaX < 0 ? 1 : -1);
+  };
+
+  const handleCategoryWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+      ? event.deltaX
+      : event.shiftKey ? event.deltaY : 0;
+    if (!delta) return;
+
+    event.preventDefault();
+    if (!categoryWheelLockedRef.current) {
+      categoryWheelLockedRef.current = true;
+      moveCategoryBy(delta > 0 ? 1 : -1);
+    }
+    if (categoryWheelTimeoutRef.current !== null) {
+      window.clearTimeout(categoryWheelTimeoutRef.current);
+    }
+    categoryWheelTimeoutRef.current = window.setTimeout(() => {
+      categoryWheelLockedRef.current = false;
+      categoryWheelTimeoutRef.current = null;
+    }, 500);
+  };
+
   const openProductInfo = (producto: Producto) => {
     setSelectedProduct(producto);
     setSelectedProductVariantId(null);
@@ -604,17 +653,6 @@ export default function HomeCliente() {
     setActiveProductSlide(0);
     productDetailsCarouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
   }, [selectedProduct?.id]);
-
-  const selectCategoryFromScroll = (index: number) => {
-    const category = categoryOptions[index];
-    if (!category) return;
-    setActiveCategoryIndex(index);
-    if (selectedCategoryRef.current === category.id) return;
-    selectedCategoryRef.current = category.id;
-    setSelectedCategory(category.id);
-    playCarouselSound();
-    centerCategory(index);
-  };
 
   const handleProductGridTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
     const touch = event.touches[0];
@@ -977,28 +1015,13 @@ export default function HomeCliente() {
                   <div className="border-y border-[#d4af37]/10">
                     <div
                       ref={categoriesCarouselRef}
-                      onScroll={(event) => {
-                        const carousel = event.currentTarget;
-                        if (categoryScrollTimeoutRef.current !== null) {
-                          window.clearTimeout(categoryScrollTimeoutRef.current);
-                        }
-                        categoryScrollTimeoutRef.current = window.setTimeout(() => {
-                          const slides = Array.from(carousel.querySelectorAll<HTMLElement>('[data-category-slide]'));
-                          const viewportCenter = carousel.scrollLeft + carousel.clientWidth / 2;
-                          const carouselRect = carousel.getBoundingClientRect();
-                          const closest = slides.reduce(
-                            (nearest, slide, index) => {
-                              const slideRect = slide.getBoundingClientRect();
-                              const slideCenter = carousel.scrollLeft + slideRect.left - carouselRect.left + slideRect.width / 2;
-                              const distance = Math.abs(slideCenter - viewportCenter);
-                              return distance < nearest.distance ? { index, distance } : nearest;
-                            },
-                            { index: 0, distance: Number.POSITIVE_INFINITY }
-                          );
-                          selectCategoryFromScroll(closest.index);
-                        }, 120);
+                      onTouchStart={handleCategoryTouchStart}
+                      onTouchEnd={handleCategoryTouchEnd}
+                      onTouchCancel={() => {
+                        categoryTouchStartRef.current = null;
                       }}
-                      className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-none scroll-smooth py-2"
+                      onWheel={handleCategoryWheel}
+                      className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-none scroll-smooth py-2 touch-pan-y"
                       style={{ scrollbarWidth: 'none' }}
                     >
                       <span aria-hidden="true" className="flex-none" style={{ width: categoryCarouselStartPadding }} />
@@ -1006,7 +1029,11 @@ export default function HomeCliente() {
                         <button
                           key={category.id}
                           data-category-slide
-                          onClick={() => scrollToCategory(index)}
+                          onClick={() => {
+                            if (Date.now() >= suppressCategoryClickUntilRef.current) {
+                              scrollToCategory(index);
+                            }
+                          }}
                           className={`min-h-10 flex-none snap-center whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-all duration-300 ease-out ${selectedCategory === category.id ? 'z-10 scale-110 bg-[#d4af37] font-bold text-slate-950 shadow-lg shadow-[#d4af37]/25' : 'bg-slate-800 text-white hover:bg-slate-700'}`}
                         >
                           {category.nombre}
