@@ -205,6 +205,7 @@ export default function HomeCliente() {
   const [categoryCarouselEndPadding, setCategoryCarouselEndPadding] = useState(32);
   const selectedCategoryRef = useRef('all');
   const categoryScrollTimeoutRef = useRef<number | null>(null);
+  const categoryCenterFrameRef = useRef<number | null>(null);
   const productGridTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const suppressProductGridClickUntilRef = useRef(0);
   const [activeBannerSlide, setActiveBannerSlide] = useState(0);
@@ -310,8 +311,13 @@ export default function HomeCliente() {
     updateCarouselPadding();
     const resizeObserver = new ResizeObserver(updateCarouselPadding);
     resizeObserver.observe(carousel);
+    const categories = carousel.querySelectorAll<HTMLElement>('[data-category-slide]');
+    if (categories.length > 0) {
+      resizeObserver.observe(categories.item(0));
+      resizeObserver.observe(categories.item(categories.length - 1));
+    }
     return () => resizeObserver.disconnect();
-  }, [categories.length, isLoading]);
+  }, [categories.length, isLoading, selectedCategory]);
 
   useEffect(() => {
     const audio = new Audio('/sounds/agregar.mp3');
@@ -403,6 +409,9 @@ export default function HomeCliente() {
   useEffect(() => () => {
     if (categoryScrollTimeoutRef.current !== null) {
       window.clearTimeout(categoryScrollTimeoutRef.current);
+    }
+    if (categoryCenterFrameRef.current !== null) {
+      window.cancelAnimationFrame(categoryCenterFrameRef.current);
     }
   }, []);
 
@@ -535,13 +544,29 @@ export default function HomeCliente() {
     });
   }, [products, search, selectedCategory]);
 
+  const centerCategory = (index: number) => {
+    if (categoryCenterFrameRef.current !== null) {
+      window.cancelAnimationFrame(categoryCenterFrameRef.current);
+    }
+
+    categoryCenterFrameRef.current = window.requestAnimationFrame(() => {
+      const carousel = categoriesCarouselRef.current;
+      const category = carousel?.querySelectorAll<HTMLElement>('[data-category-slide]')[index];
+      if (!carousel || !category) return;
+
+      const categoryRect = category.getBoundingClientRect();
+      const carouselRect = carousel.getBoundingClientRect();
+      const categoryLeft = categoryRect.left - carouselRect.left + carousel.scrollLeft;
+      carousel.scrollTo({
+        left: categoryLeft + categoryRect.width / 2 - carousel.clientWidth / 2,
+        behavior: 'smooth',
+      });
+      categoryCenterFrameRef.current = null;
+    });
+  };
+
   const scrollToCategory = (index: number) => {
-    const carousel = categoriesCarouselRef.current;
-    const category = carousel?.querySelectorAll<HTMLElement>('[data-category-slide]')[index];
-    if (!carousel || !category) return;
-    const categoryRect = category.getBoundingClientRect();
-    const carouselRect = carousel.getBoundingClientRect();
-    const categoryLeft = categoryRect.left - carouselRect.left + carousel.scrollLeft;
+    if (!categoryOptions[index]) return;
     setActiveCategoryIndex(index);
     const categoryId = categoryOptions[index].id;
     if (selectedCategoryRef.current !== categoryId) {
@@ -549,10 +574,7 @@ export default function HomeCliente() {
       setSelectedCategory(categoryId);
       playCarouselSound();
     }
-    carousel.scrollTo({
-      left: categoryLeft + categoryRect.width / 2 - carousel.clientWidth / 2,
-      behavior: 'smooth',
-    });
+    centerCategory(index);
   };
 
   const openProductInfo = (producto: Producto) => {
@@ -591,6 +613,7 @@ export default function HomeCliente() {
     selectedCategoryRef.current = category.id;
     setSelectedCategory(category.id);
     playCarouselSound();
+    centerCategory(index);
   };
 
   const handleProductGridTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
@@ -984,7 +1007,7 @@ export default function HomeCliente() {
                           key={category.id}
                           data-category-slide
                           onClick={() => scrollToCategory(index)}
-                          className={`min-h-9 flex-none snap-center whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors duration-300 ease-out ${selectedCategory === category.id ? 'border-[#d4af37] text-[#d4af37]' : 'border-transparent text-slate-300 hover:text-white'}`}
+                          className={`min-h-10 flex-none snap-center whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition-all duration-300 ease-out ${selectedCategory === category.id ? 'z-10 scale-110 bg-[#d4af37] font-bold text-slate-950 shadow-lg shadow-[#d4af37]/25' : 'bg-slate-800 text-white hover:bg-slate-700'}`}
                         >
                           {category.nombre}
                         </button>
