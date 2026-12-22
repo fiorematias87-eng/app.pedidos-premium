@@ -123,7 +123,7 @@ function ProductCardImageCarousel({
         setActiveSlide(nextSlide);
         onSlideChange();
       }}
-      className="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+      className="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain touch-pan-y"
       style={{ scrollbarWidth: 'none' }}
     >
       {images.length > 0 ? images.map((image, index) => (
@@ -201,9 +201,12 @@ export default function HomeCliente() {
   const [isLoading, setIsLoading] = useState(true);
   const categoriesCarouselRef = useRef<HTMLDivElement>(null);
   const [activeCategoryIndex, setActiveCategoryIndex] = useState(0);
+  const [categoryCarouselStartPadding, setCategoryCarouselStartPadding] = useState(0);
   const [categoryCarouselEndPadding, setCategoryCarouselEndPadding] = useState(32);
   const selectedCategoryRef = useRef('all');
   const categoryScrollTimeoutRef = useRef<number | null>(null);
+  const productGridTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressProductGridClickUntilRef = useRef(0);
   const [activeBannerSlide, setActiveBannerSlide] = useState(0);
   const bannerSlideRef = useRef(0);
   const [flyingCartItems, setFlyingCartItems] = useState<FlyingCartItem[]>([]);
@@ -282,21 +285,30 @@ export default function HomeCliente() {
     const carousel = categoriesCarouselRef.current;
     if (!carousel) return;
 
-    const updateEndPadding = () => {
+    const updateCarouselPadding = () => {
       const categories = carousel.querySelectorAll<HTMLElement>('[data-category-slide]');
+      const firstCategory = categories.item(0);
       const lastCategory = categories.item(categories.length - 1);
-      if (!lastCategory) return;
+      if (!firstCategory || !lastCategory) return;
+      const gap = Number.parseFloat(window.getComputedStyle(carousel).columnGap) || 0;
+      const nextStartPadding = Math.max(
+        0,
+        Math.ceil((carousel.clientWidth - firstCategory.offsetWidth) / 2 - gap)
+      );
       const nextEndPadding = Math.max(
-        32,
-        Math.ceil((carousel.clientWidth - lastCategory.offsetWidth) / 2)
+        0,
+        Math.ceil((carousel.clientWidth - lastCategory.offsetWidth) / 2 - gap)
+      );
+      setCategoryCarouselStartPadding((current) =>
+        current === nextStartPadding ? current : nextStartPadding
       );
       setCategoryCarouselEndPadding((current) =>
         current === nextEndPadding ? current : nextEndPadding
       );
     };
 
-    updateEndPadding();
-    const resizeObserver = new ResizeObserver(updateEndPadding);
+    updateCarouselPadding();
+    const resizeObserver = new ResizeObserver(updateCarouselPadding);
     resizeObserver.observe(carousel);
     return () => resizeObserver.disconnect();
   }, [categories.length, isLoading]);
@@ -537,12 +549,10 @@ export default function HomeCliente() {
       setSelectedCategory(categoryId);
       playCarouselSound();
     }
-    if (window.matchMedia('(max-width: 767px)').matches) {
-      carousel.scrollTo({
-        left: categoryLeft - (carousel.clientWidth - categoryRect.width) / 2,
-        behavior: 'smooth',
-      });
-    }
+    carousel.scrollTo({
+      left: categoryLeft + categoryRect.width / 2 - carousel.clientWidth / 2,
+      behavior: 'smooth',
+    });
   };
 
   const openProductInfo = (producto: Producto) => {
@@ -581,6 +591,33 @@ export default function HomeCliente() {
     selectedCategoryRef.current = category.id;
     setSelectedCategory(category.id);
     playCarouselSound();
+  };
+
+  const handleProductGridTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    if (!touch) return;
+    productGridTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleProductGridTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    const start = productGridTouchStartRef.current;
+    productGridTouchStartRef.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch) return;
+
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    if (Math.abs(deltaX) < 60 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
+
+    const currentIndex = categoryOptions.findIndex(({ id }) => id === selectedCategoryRef.current);
+    const nextIndex = Math.max(
+      0,
+      Math.min(categoryOptions.length - 1, currentIndex + (deltaX < 0 ? 1 : -1))
+    );
+    if (nextIndex === currentIndex) return;
+
+    suppressProductGridClickUntilRef.current = Date.now() + 400;
+    scrollToCategory(nextIndex);
   };
 
   const addToCart = (
@@ -938,9 +975,10 @@ export default function HomeCliente() {
                           selectCategoryFromScroll(closest.index);
                         }, 120);
                       }}
-                      className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-none scroll-smooth px-5 pr-8 py-2 scroll-pl-5 scroll-pr-8"
+                      className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-none scroll-smooth py-2"
                       style={{ scrollbarWidth: 'none' }}
                     >
+                      <span aria-hidden="true" className="flex-none" style={{ width: categoryCarouselStartPadding }} />
                       {categoryOptions.map((category, index) => (
                         <button
                           key={category.id}
@@ -963,7 +1001,12 @@ export default function HomeCliente() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -8 }}
                       transition={{ duration: 0.28, ease: 'easeOut' }}
-                      className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 sm:gap-4 sm:p-4"
+                      onTouchStart={handleProductGridTouchStart}
+                      onTouchEnd={handleProductGridTouchEnd}
+                      onTouchCancel={() => {
+                        productGridTouchStartRef.current = null;
+                      }}
+                      className="grid grid-cols-2 gap-3 p-3 touch-pan-y sm:grid-cols-3 sm:gap-4 sm:p-4"
                     >
                       {(filteredProducts || []).length === 0 ? (
                         <div className="col-span-full flex min-h-52 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-slate-400">
@@ -974,7 +1017,11 @@ export default function HomeCliente() {
                         <article key={producto.id} className="group relative aspect-[4/5] min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-md shadow-black/25">
                           <ProductCardImageCarousel
                             product={producto}
-                            onOpen={() => openProductInfo(producto)}
+                            onOpen={() => {
+                              if (Date.now() >= suppressProductGridClickUntilRef.current) {
+                                openProductInfo(producto);
+                              }
+                            }}
                             onSlideChange={playCarouselSound}
                           />
                           <div className="pointer-events-none absolute left-2 top-2 z-10 rounded-full border border-[#d4af37]/70 bg-black/60 px-2 py-1 text-[11px] font-medium leading-tight text-[#d4af37] backdrop-blur-md">
@@ -991,9 +1038,14 @@ export default function HomeCliente() {
                             type="button"
                             whileTap={{ scale: 0.9 }}
                             transition={{ duration: 0.16, ease: 'easeOut' }}
-                            onClick={(event) => producto.variantes?.length
-                              ? openProductInfo(producto)
-                              : addToCart(producto, null, false, event.currentTarget)}
+                            onClick={(event) => {
+                              if (Date.now() < suppressProductGridClickUntilRef.current) return;
+                              if (producto.variantes?.length) {
+                                openProductInfo(producto);
+                              } else {
+                                addToCart(producto, null, false, event.currentTarget);
+                              }
+                            }}
                             disabled={isStoreClosed}
                             aria-label={isStoreClosed ? 'Local cerrado' : producto.variantes?.length ? `Ver opciones de ${producto.nombre}` : `Agregar ${producto.nombre} al carrito`}
                             className="absolute bottom-3 right-3 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-[#f2d879]/80 bg-[#d4af37]/90 text-slate-950 shadow-md shadow-black/40 transition-colors hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70"
