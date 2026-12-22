@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Banknote, ChevronLeft, ChevronRight, Clock, Copy, CreditCard, MapPin, Plus, Search, ShoppingCart, Store, Truck, X } from 'lucide-react';
 import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
 import { toast } from 'sonner';
@@ -75,6 +75,117 @@ const getStoredCheckoutCustomerData = (): CheckoutCustomerData => {
   }
 };
 
+type ProductImageSlide = {
+  url: string;
+  alt: string;
+};
+
+const getProductImageSlides = (product: Producto): ProductImageSlide[] => {
+  const images = [
+    product.imagen_url ? { url: product.imagen_url, alt: product.nombre } : null,
+    ...(product.variantes || []).map((variant) => variant.foto?.trim()
+      ? { url: variant.foto.trim(), alt: `${product.nombre} - ${variant.nombre}` }
+      : null),
+  ].filter((image): image is ProductImageSlide => Boolean(image));
+
+  return images.filter((image, index) => images.findIndex((candidate) => candidate.url === image.url) === index);
+};
+
+function ProductCardImageCarousel({
+  product,
+  onOpen,
+  onSlideChange,
+}: {
+  product: Producto;
+  onOpen: () => void;
+  onSlideChange: () => void;
+}) {
+  const images = getProductImageSlides(product);
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const activeSlideRef = useRef(0);
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  const scrollToSlide = (index: number) => {
+    const carousel = carouselRef.current;
+    if (!carousel) return;
+    carousel.scrollTo({ left: index * carousel.clientWidth, behavior: 'smooth' });
+  };
+
+  return (
+    <div
+      ref={carouselRef}
+      onScroll={(event) => {
+        const carousel = event.currentTarget;
+        if (!carousel.clientWidth) return;
+        const nextSlide = Math.round(carousel.scrollLeft / carousel.clientWidth);
+        if (activeSlideRef.current === nextSlide) return;
+        activeSlideRef.current = nextSlide;
+        setActiveSlide(nextSlide);
+        onSlideChange();
+      }}
+      className="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+      style={{ scrollbarWidth: 'none' }}
+    >
+      {images.length > 0 ? images.map((image, index) => (
+        <button
+          key={`${image.url}-${index}`}
+          type="button"
+          onClick={onOpen}
+          aria-label={`Ver foto ${index + 1} de ${product.nombre}`}
+          className="relative flex h-full w-full flex-none snap-center items-center justify-center bg-[#d4af37]/15 text-[#d4af37]"
+        >
+          <span className="text-4xl" aria-hidden="true">🍕</span>
+          <img
+            src={image.url}
+            alt={image.alt}
+            className="absolute inset-0 h-full w-full object-cover"
+            onError={(event) => {
+              event.currentTarget.style.display = 'none';
+            }}
+          />
+        </button>
+      )) : (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Ver información de ${product.nombre}`}
+          className="flex h-full w-full flex-none items-center justify-center bg-[#d4af37]/15 text-4xl text-[#d4af37]"
+        >
+          🍕
+        </button>
+      )}
+      {images.length > 1 ? (
+        <>
+          <button
+            type="button"
+            aria-label="Foto anterior"
+            onClick={(event) => {
+              event.stopPropagation();
+              scrollToSlide(Math.max(0, activeSlide - 1));
+            }}
+            disabled={activeSlide === 0}
+            className="absolute left-2 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-slate-950/65 text-white disabled:opacity-40"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Foto siguiente"
+            onClick={(event) => {
+              event.stopPropagation();
+              scrollToSlide(Math.min(images.length - 1, activeSlide + 1));
+            }}
+            disabled={activeSlide === images.length - 1}
+            className="absolute right-2 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-slate-950/65 text-white disabled:opacity-40"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 export default function HomeCliente() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -91,6 +202,10 @@ export default function HomeCliente() {
   const categoriesCarouselRef = useRef<HTMLDivElement>(null);
   const [activeCategoryIndex, setActiveCategoryIndex] = useState(0);
   const [categoryCarouselEndPadding, setCategoryCarouselEndPadding] = useState(32);
+  const selectedCategoryRef = useRef('all');
+  const categoryScrollTimeoutRef = useRef<number | null>(null);
+  const [activeBannerSlide, setActiveBannerSlide] = useState(0);
+  const bannerSlideRef = useRef(0);
   const [flyingCartItems, setFlyingCartItems] = useState<FlyingCartItem[]>([]);
   const cartButtonRef = useRef<HTMLButtonElement>(null);
   const addSoundRef = useRef<HTMLAudioElement | null>(null);
@@ -132,6 +247,8 @@ export default function HomeCliente() {
   const productDetailsCarouselRef = useRef<HTMLDivElement>(null);
   const carouselSoundRef = useRef<HTMLAudioElement | null>(null);
   const carouselSoundUnlockRef = useRef<Promise<void> | null>(null);
+  const carouselSoundUnlockedRef = useRef(false);
+  const lastCarouselSoundAtRef = useRef(0);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
   const [cashAmount, setCashAmount] = useState('');
@@ -150,6 +267,12 @@ export default function HomeCliente() {
   const photoVariants = productVariants.filter((variant) => Boolean(variant.foto?.trim()));
   const textVariants = productVariants.filter((variant) => !variant.foto?.trim());
   const selectedTextVariant = textVariants.find((variant) => variant.id === selectedProductVariantId) || null;
+  const bannerSlides = useMemo(() => {
+    const slides: ProductImageSlide[] = [];
+    if (config?.portada_url) slides.push({ url: config.portada_url, alt: 'Portada' });
+    products.forEach((product) => slides.push(...getProductImageSlides(product)));
+    return slides.filter((image, index) => slides.findIndex((candidate) => candidate.url === image.url) === index);
+  }, [config?.portada_url, products]);
 
   useEffect(() => {
     document.title = config?.nombre ? `${config.nombre} | Tienda` : 'Lo de Fiore | Tienda';
@@ -197,7 +320,7 @@ export default function HomeCliente() {
     carouselSoundRef.current = audio;
 
     const unlockCarouselSound = () => {
-      if (carouselSoundUnlockRef.current) return;
+      if (carouselSoundUnlockedRef.current || carouselSoundUnlockRef.current) return;
 
       audio.muted = true;
       audio.currentTime = 0;
@@ -206,6 +329,7 @@ export default function HomeCliente() {
           audio.pause();
           audio.currentTime = 0;
           audio.muted = false;
+          carouselSoundUnlockedRef.current = true;
         })
         .catch((error: unknown) => {
           audio.muted = false;
@@ -225,7 +349,50 @@ export default function HomeCliente() {
       audio.pause();
       carouselSoundRef.current = null;
       carouselSoundUnlockRef.current = null;
+      carouselSoundUnlockedRef.current = false;
     };
+  }, []);
+
+  const playCarouselSound = useCallback(() => {
+    const audio = carouselSoundRef.current;
+    const unlockPromise = carouselSoundUnlockRef.current;
+    if (!audio || !unlockPromise) return;
+
+    const now = Date.now();
+    if (now - lastCarouselSoundAtRef.current < 150) return;
+    lastCarouselSoundAtRef.current = now;
+
+    void unlockPromise.then(() => {
+      if (!carouselSoundUnlockedRef.current) return;
+      audio.muted = false;
+      audio.volume = 0.2;
+      audio.pause();
+      audio.currentTime = 0;
+      return audio.play();
+    }).catch((error: unknown) => {
+      console.warn('No se pudo reproducir el sonido del carrusel:', error);
+    });
+  }, []);
+
+  useEffect(() => {
+    bannerSlideRef.current = 0;
+    setActiveBannerSlide(0);
+    if (bannerSlides.length < 2) return;
+
+    const interval = window.setInterval(() => {
+      const nextSlide = (bannerSlideRef.current + 1) % bannerSlides.length;
+      bannerSlideRef.current = nextSlide;
+      setActiveBannerSlide(nextSlide);
+      playCarouselSound();
+    }, 5000);
+
+    return () => window.clearInterval(interval);
+  }, [bannerSlides, playCarouselSound]);
+
+  useEffect(() => () => {
+    if (categoryScrollTimeoutRef.current !== null) {
+      window.clearTimeout(categoryScrollTimeoutRef.current);
+    }
   }, []);
 
   useEffect(() => {
@@ -365,7 +532,12 @@ export default function HomeCliente() {
     const carouselRect = carousel.getBoundingClientRect();
     const categoryLeft = categoryRect.left - carouselRect.left + carousel.scrollLeft;
     setActiveCategoryIndex(index);
-    setSelectedCategory(categoryOptions[index].id);
+    const categoryId = categoryOptions[index].id;
+    if (selectedCategoryRef.current !== categoryId) {
+      selectedCategoryRef.current = categoryId;
+      setSelectedCategory(categoryId);
+      playCarouselSound();
+    }
     if (window.matchMedia('(max-width: 767px)').matches) {
       carousel.scrollTo({
         left: categoryLeft - (carousel.clientWidth - categoryRect.width) / 2,
@@ -385,19 +557,7 @@ export default function HomeCliente() {
     if (activeProductSlideRef.current === index) return;
     activeProductSlideRef.current = index;
     setActiveProductSlide(index);
-    console.log('carrusel sonido');
-    const audio = carouselSoundRef.current;
-    if (!audio) return;
-    void (async () => {
-      await carouselSoundUnlockRef.current;
-      audio.muted = false;
-      audio.volume = 0.2;
-      audio.pause();
-      audio.currentTime = 0;
-      await audio.play();
-    })().catch((error: unknown) => {
-      console.warn('No se pudo reproducir el sonido del carrusel:', error);
-    });
+    playCarouselSound();
   };
 
   const scrollToProductSlide = (index: number) => {
@@ -418,12 +578,24 @@ export default function HomeCliente() {
     }, 3000);
 
     return () => window.clearInterval(interval);
-  }, [photoVariants.length, selectedCategory, selectedProduct?.id]);
+  }, [photoVariants.length, selectedProduct?.id]);
 
   useEffect(() => {
     if (!selectedProduct) return;
+    activeProductSlideRef.current = 0;
+    setActiveProductSlide(0);
     productDetailsCarouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
-  }, [selectedCategory]);
+  }, [selectedProduct?.id]);
+
+  const selectCategoryFromScroll = (index: number) => {
+    const category = categoryOptions[index];
+    if (!category) return;
+    setActiveCategoryIndex(index);
+    if (selectedCategoryRef.current === category.id) return;
+    selectedCategoryRef.current = category.id;
+    setSelectedCategory(category.id);
+    playCarouselSound();
+  };
 
   const addToCart = (
     producto: Producto,
@@ -716,7 +888,22 @@ export default function HomeCliente() {
         <div className="w-full min-w-0 bg-[#0f172a]">
           <motion.div style={{ opacity: headerOpacity }}>
             <div className="relative">
-              {config?.portada_url ? <img src={config.portada_url} alt="Portada" className="h-56 w-full object-cover" /> : <div className="h-56 w-full bg-gradient-to-br from-[#d4af37]/20 via-slate-900 to-[#f59e0b]/10" />}
+              <div className="relative h-56 w-full overflow-hidden bg-gradient-to-br from-[#d4af37]/20 via-slate-900 to-[#f59e0b]/10">
+                {bannerSlides.length > 0 ? (
+                  <AnimatePresence mode="sync" initial={false}>
+                    <motion.img
+                      key={bannerSlides[activeBannerSlide]?.url}
+                      src={bannerSlides[activeBannerSlide]?.url}
+                      alt={bannerSlides[activeBannerSlide]?.alt || 'Imagen de la tienda'}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.6 }}
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  </AnimatePresence>
+                ) : null}
+              </div>
               <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a] via-transparent to-transparent" />
               <div className="absolute left-1/2 top-[140px] flex h-24 w-24 -translate-x-1/2 items-center justify-center rounded-full border border-[#d4af37] bg-[#0f172a]">
                 {config?.logo_url ? <img src={config.logo_url} alt="Logo" className="h-full w-full rounded-full object-cover" /> : <div className="text-3xl font-semibold text-[#d4af37]">LF</div>}
@@ -746,23 +933,24 @@ export default function HomeCliente() {
                       ref={categoriesCarouselRef}
                       onScroll={(event) => {
                         const carousel = event.currentTarget;
-                        const slides = Array.from(carousel.querySelectorAll<HTMLElement>('[data-category-slide]'));
-                        const viewportCenter = carousel.scrollLeft + carousel.clientWidth / 2;
-                        const carouselRect = carousel.getBoundingClientRect();
-                        const closest = slides.reduce(
-                          (nearest, slide, index) => {
-                            const slideRect = slide.getBoundingClientRect();
-                            const slideCenter = carousel.scrollLeft + slideRect.left - carouselRect.left + slideRect.width / 2;
-                            const distance = Math.abs(slideCenter - viewportCenter);
-                            return distance < nearest.distance ? { index, distance } : nearest;
-                          },
-                          { index: 0, distance: Number.POSITIVE_INFINITY }
-                        );
-                        const closestCategory = categoryOptions[closest.index];
-                        setActiveCategoryIndex((current) => current === closest.index ? current : closest.index);
-                        if (closestCategory) {
-                          setSelectedCategory((current) => current === closestCategory.id ? current : closestCategory.id);
+                        if (categoryScrollTimeoutRef.current !== null) {
+                          window.clearTimeout(categoryScrollTimeoutRef.current);
                         }
+                        categoryScrollTimeoutRef.current = window.setTimeout(() => {
+                          const slides = Array.from(carousel.querySelectorAll<HTMLElement>('[data-category-slide]'));
+                          const viewportCenter = carousel.scrollLeft + carousel.clientWidth / 2;
+                          const carouselRect = carousel.getBoundingClientRect();
+                          const closest = slides.reduce(
+                            (nearest, slide, index) => {
+                              const slideRect = slide.getBoundingClientRect();
+                              const slideCenter = carousel.scrollLeft + slideRect.left - carouselRect.left + slideRect.width / 2;
+                              const distance = Math.abs(slideCenter - viewportCenter);
+                              return distance < nearest.distance ? { index, distance } : nearest;
+                            },
+                            { index: 0, distance: Number.POSITIVE_INFINITY }
+                          );
+                          selectCategoryFromScroll(closest.index);
+                        }, 120);
                       }}
                       className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-none scroll-smooth px-5 pr-8 py-2 scroll-pl-5 scroll-pr-8"
                       style={{ scrollbarWidth: 'none' }}
@@ -798,24 +986,11 @@ export default function HomeCliente() {
                         </div>
                       ) : (filteredProducts || []).map((producto) => (
                         <article key={producto.id} className="group relative aspect-[4/5] min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-md shadow-black/25">
-                          <button
-                            type="button"
-                            onClick={() => openProductInfo(producto)}
-                            aria-label={`Ver información de ${producto.nombre}`}
-                            className="absolute inset-0 z-0 flex h-full w-full items-center justify-center overflow-hidden bg-[#d4af37]/15 text-[#d4af37]"
-                          >
-                            <span className="relative z-0 text-4xl" aria-hidden="true">🍕</span>
-                            {producto.imagen_url ? (
-                              <img
-                                src={producto.imagen_url}
-                                alt=""
-                                className="absolute inset-0 z-[1] h-full w-full object-cover"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
-                                }}
-                              />
-                            ) : null}
-                          </button>
+                          <ProductCardImageCarousel
+                            product={producto}
+                            onOpen={() => openProductInfo(producto)}
+                            onSlideChange={playCarouselSound}
+                          />
                           <div className="pointer-events-none absolute left-2 top-2 z-10 rounded-full border border-[#d4af37]/70 bg-black/60 px-2 py-1 text-[11px] font-medium leading-tight text-[#d4af37] backdrop-blur-md">
                             Info
                           </div>
