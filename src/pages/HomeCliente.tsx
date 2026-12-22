@@ -320,27 +320,6 @@ export default function HomeCliente() {
         console.warn('No se pudo activar la vibración del dispositivo:', error);
       }
     }
-    if (typeof window !== 'undefined' && 'AudioContext' in window) {
-      try {
-        const audioContext = new AudioContext();
-        const oscillator = audioContext.createOscillator();
-        const gain = audioContext.createGain();
-        const now = audioContext.currentTime;
-        oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(660, now);
-        oscillator.frequency.exponentialRampToValueAtTime(520, now + 0.3);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.035, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
-        oscillator.connect(gain);
-        gain.connect(audioContext.destination);
-        oscillator.onended = () => void audioContext.close();
-        oscillator.start(now);
-        oscillator.stop(now + 0.3);
-      } catch (error) {
-        console.warn('No se pudo reproducir el sonido de confirmación:', error);
-      }
-    }
   };
 
   useEffect(() => {

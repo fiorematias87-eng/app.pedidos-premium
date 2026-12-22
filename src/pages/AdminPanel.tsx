@@ -1227,10 +1227,11 @@ export default function AdminPanel() {
       return;
     }
 
-    const audio = preloadedAudio.cloneNode(true) as HTMLAudioElement;
-    audio.currentTime = 0;
-    audio.volume = 0.8;
-    void audio.play().catch((error: unknown) => {
+    preloadedAudio.currentTime = 0;
+    preloadedAudio.volume = 0.8;
+    void preloadedAudio.play().then(() => {
+      console.log('sonando mp3');
+    }).catch((error: unknown) => {
       console.error('No se pudo reproducir el sonido de pedido nuevo:', error);
     });
   };
