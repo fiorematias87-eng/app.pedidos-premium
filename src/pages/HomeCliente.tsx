@@ -130,6 +130,7 @@ export default function HomeCliente() {
   const [cartPulse, setCartPulse] = useState(0);
   const productDetailsCarouselRef = useRef<HTMLDivElement>(null);
   const carouselSoundRef = useRef<HTMLAudioElement | null>(null);
+  const carouselSoundUnlockRef = useRef<Promise<void> | null>(null);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
   const [cashAmount, setCashAmount] = useState('');
@@ -168,12 +169,38 @@ export default function HomeCliente() {
   useEffect(() => {
     const audio = new Audio('/sounds/carrusel.mp3');
     audio.preload = 'auto';
-    audio.volume = 0.04;
+    audio.volume = 0.2;
     carouselSoundRef.current = audio;
 
+    const unlockCarouselSound = () => {
+      if (carouselSoundUnlockRef.current) return;
+
+      audio.muted = true;
+      audio.currentTime = 0;
+      carouselSoundUnlockRef.current = audio.play()
+        .then(() => {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.muted = false;
+        })
+        .catch((error: unknown) => {
+          audio.muted = false;
+          carouselSoundUnlockRef.current = null;
+          console.warn('No se pudo habilitar el sonido del carrusel:', error);
+        });
+    };
+
+    window.addEventListener('pointerdown', unlockCarouselSound, true);
+    window.addEventListener('touchstart', unlockCarouselSound, true);
+    window.addEventListener('keydown', unlockCarouselSound, true);
+
     return () => {
+      window.removeEventListener('pointerdown', unlockCarouselSound, true);
+      window.removeEventListener('touchstart', unlockCarouselSound, true);
+      window.removeEventListener('keydown', unlockCarouselSound, true);
       audio.pause();
       carouselSoundRef.current = null;
+      carouselSoundUnlockRef.current = null;
     };
   }, []);
 
@@ -336,9 +363,14 @@ export default function HomeCliente() {
     setActiveProductSlide(index);
     const audio = carouselSoundRef.current;
     if (!audio) return;
-    audio.pause();
-    audio.currentTime = 0;
-    void audio.play().catch((error) => {
+    void (async () => {
+      await carouselSoundUnlockRef.current;
+      audio.muted = false;
+      audio.volume = 0.2;
+      audio.pause();
+      audio.currentTime = 0;
+      await audio.play();
+    })().catch((error: unknown) => {
       console.warn('No se pudo reproducir el sonido del carrusel:', error);
     });
   };
@@ -346,6 +378,7 @@ export default function HomeCliente() {
   const scrollToProductSlide = (index: number) => {
     const carousel = productDetailsCarouselRef.current;
     if (!carousel) return;
+    handleProductSlideChange(index);
     carousel.scrollTo({ left: index * carousel.clientWidth, behavior: 'smooth' });
     if (index > 0) setSelectedProductVariantId(null);
   };

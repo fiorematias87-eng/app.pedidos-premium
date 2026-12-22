@@ -292,7 +292,7 @@ export default function KanbanOrders({
         onClick={() => runPrimaryAction(order)}
         animate={showSentFeedbackState ? { scale: [1, 0.95, 1.08, 1] } : { scale: 1 }}
         transition={{ duration: showSentFeedbackState ? 0.45 : 0.18, ease: 'easeOut' }}
-        className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-extrabold text-white transition-colors ${showSentFeedbackState ? 'bg-green-600 hover:bg-green-700' : action.tone} ${compact ? 'h-12 w-[4.75rem] min-h-0 flex-col gap-0.5 px-1 text-[10px] leading-tight' : 'w-full sm:text-sm'}`}
+        className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-extrabold text-white transition-colors ${showSentFeedbackState ? 'admin-sent-feedback' : action.tone} ${compact ? 'h-12 w-[4.75rem] min-h-0 flex-col gap-0.5 px-1 text-[10px] leading-tight' : 'w-full sm:text-sm'}`}
         aria-label={`${action.label}: ${order.cliente_nombre}`}
         title={action.label}
       >
@@ -389,7 +389,7 @@ export default function KanbanOrders({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
-                className={`overflow-hidden rounded-xl border border-l-[6px] shadow-sm transition-colors duration-700 ease-in-out ${status.card} ${order.estado === 'pendiente' ? 'ring-2 ring-orange-400/40' : ''}`}
+                className={`overflow-hidden rounded-xl border border-l-[6px] shadow-sm transition-colors duration-700 ease-in-out ${sentFeedbackOrderIds.has(order.id) ? 'admin-sent-feedback-card' : status.card} ${order.estado === 'pendiente' ? 'ring-2 ring-orange-400/40' : ''}`}
               >
                 <div className={`grid min-w-0 items-center ${getNextAction(order) ? 'grid-cols-[minmax(0,1fr)_5rem]' : 'grid-cols-1'}`}>
                   <button
@@ -445,7 +445,7 @@ export default function KanbanOrders({
                   return (
                     <React.Fragment key={order.id}>
                       <tr className={`border-b border-slate-200 ${order.estado === 'pendiente' ? 'ring-1 ring-inset ring-orange-400/40' : ''}`}>
-                        <td className={`border-l-[6px] px-2 py-2 transition-colors duration-700 ease-in-out ${status.edge} ${status.surface}`}>
+                        <td className={`border-l-[6px] px-2 py-2 transition-colors duration-700 ease-in-out ${sentFeedbackOrderIds.has(order.id) ? 'admin-sent-feedback-card' : `${status.edge} ${status.surface}`}`}>
                           <button type="button" aria-expanded={expanded} onClick={() => setExpandedOrderId(expanded ? null : order.id)} className="flex min-h-0 w-full items-center gap-1 text-left">
                             <span className="truncate text-[11px] font-extrabold text-slate-900">#{order.id.slice(0, 6)}</span>
                             <ChevronDown className={`h-3 w-3 shrink-0 text-slate-600 transition ${expanded ? 'rotate-180' : ''}`} />

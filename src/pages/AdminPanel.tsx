@@ -1103,6 +1103,7 @@ export default function AdminPanel() {
   const handleChangeOrderState = async (orderId: string, nextState: EstadoPedido) => {
     try {
       await pedidosService.updatePedido(orderId, { estado: nextState });
+      playStatusChangeSound();
       toast.success('Estado actualizado');
       void loadHistory(historyPage);
     } catch (err) {
@@ -1959,12 +1960,7 @@ export default function AdminPanel() {
 
     try {
       await pedidosService.updatePedido(order.id, { estado: next });
-      if (
-        (order.estado === 'en_preparacion' && next === 'en_camino')
-        || (order.estado === 'en_camino' && (next === 'completado' || next === 'entregado'))
-      ) {
-        playStatusChangeSound();
-      }
+      playStatusChangeSound();
       const isDeliveredTransition = next === 'entregado' || next === 'completado';
       const wasAlreadyDelivered = order.estado === 'entregado' || order.estado === 'completado';
       if (isDeliveredTransition && !wasAlreadyDelivered) {
@@ -2004,7 +2000,7 @@ export default function AdminPanel() {
         estado: 'en_camino',
         repartidor_id: repartidorId,
       });
-      if (order.estado === 'en_preparacion') playStatusChangeSound();
+      playStatusChangeSound();
       toast.success('Repartidor asignado');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
@@ -2038,7 +2034,7 @@ export default function AdminPanel() {
         estado: 'en_camino',
         repartidor_id: repartidorId,
       });
-      if (order.estado === 'en_preparacion') playStatusChangeSound();
+      playStatusChangeSound();
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
       console.error('Error detallado de Supabase:', error);
