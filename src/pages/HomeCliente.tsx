@@ -23,6 +23,15 @@ type CartItem = {
   esPremio?: boolean;
 };
 
+type FlyingCartItem = {
+  id: number;
+  startX: number;
+  startY: number;
+  deltaX: number;
+  deltaY: number;
+  imagenUrl?: string | null;
+};
+
 type DeliveryMethod = 'delivery' | 'retiro';
 type PaymentMethod = 'efectivo' | 'transferencia';
 
@@ -81,6 +90,10 @@ export default function HomeCliente() {
   const [isLoading, setIsLoading] = useState(true);
   const categoriesCarouselRef = useRef<HTMLDivElement>(null);
   const [activeCategoryIndex, setActiveCategoryIndex] = useState(0);
+  const [flyingCartItems, setFlyingCartItems] = useState<FlyingCartItem[]>([]);
+  const cartButtonRef = useRef<HTMLButtonElement>(null);
+  const addSoundRef = useRef<HTMLAudioElement | null>(null);
+  const nextFlyingItemId = useRef(0);
 
   function normalizeTiendaConfig(raw: any): TiendaConfig | null {
     if (!raw) return null;
@@ -137,6 +150,18 @@ export default function HomeCliente() {
   useEffect(() => {
     document.title = config?.nombre ? `${config.nombre} | Tienda` : 'Lo de Fiore | Tienda';
   }, [config?.nombre]);
+
+  useEffect(() => {
+    const audio = new Audio('/sounds/agregar.mp3');
+    audio.preload = 'auto';
+    audio.volume = 0.15;
+    addSoundRef.current = audio;
+
+    return () => {
+      audio.pause();
+      addSoundRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const savedData = getStoredCheckoutCustomerData();
@@ -298,10 +323,42 @@ export default function HomeCliente() {
     if (index > 0) setSelectedProductVariantId(null);
   };
 
-  const addToCart = (producto: Producto, variante: VarianteProducto | null = null, isVariantSelection = false) => {
+  const addToCart = (
+    producto: Producto,
+    variante: VarianteProducto | null = null,
+    isVariantSelection = false,
+    sourceButton?: HTMLButtonElement
+  ) => {
     if (isStoreClosed) {
       toast.error('El local está cerrado en este momento.');
       return;
+    }
+
+    const audio = addSoundRef.current;
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
+      void audio.play().catch((error) => {
+        console.warn('No se pudo reproducir el sonido de agregar al carrito:', error);
+      });
+    }
+
+    const cartButton = cartButtonRef.current;
+    if (sourceButton && cartButton) {
+      const sourceRect = sourceButton.getBoundingClientRect();
+      const cartRect = cartButton.getBoundingClientRect();
+      const animationId = nextFlyingItemId.current++;
+      setFlyingCartItems((previous) => [
+        ...previous,
+        {
+          id: animationId,
+          startX: sourceRect.left + sourceRect.width / 2 - 24,
+          startY: sourceRect.top + sourceRect.height / 2 - 24,
+          deltaX: cartRect.left + cartRect.width / 2 - (sourceRect.left + sourceRect.width / 2),
+          deltaY: cartRect.top + cartRect.height / 2 - (sourceRect.top + sourceRect.height / 2),
+          imagenUrl: producto.imagen_url,
+        },
+      ]);
     }
 
     const itemName = isVariantSelection ? `${producto.nombre} - ${variante?.nombre || 'x1'}` : producto.nombre;
@@ -670,7 +727,9 @@ export default function HomeCliente() {
                             type="button"
                             whileTap={{ scale: 0.9 }}
                             transition={{ duration: 0.16, ease: 'easeOut' }}
-                            onClick={() => producto.variantes?.length ? openProductInfo(producto) : addToCart(producto)}
+                            onClick={(event) => producto.variantes?.length
+                              ? openProductInfo(producto)
+                              : addToCart(producto, null, false, event.currentTarget)}
                             disabled={isStoreClosed}
                             aria-label={isStoreClosed ? 'Local cerrado' : producto.variantes?.length ? `Ver opciones de ${producto.nombre}` : `Agregar ${producto.nombre} al carrito`}
                             className="absolute bottom-3 right-3 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-[#f2d879]/80 bg-[#d4af37]/90 text-slate-950 shadow-md shadow-black/40 transition-colors hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-70"
@@ -700,13 +759,32 @@ export default function HomeCliente() {
             </div>
           </div>
 
+          {flyingCartItems.map((item) => (
+            <motion.div
+              key={item.id}
+              initial={{ x: 0, y: 0, scale: 1, opacity: 1 }}
+              animate={{ x: item.deltaX, y: item.deltaY, scale: [1, 0.8, 0.25], opacity: [1, 1, 0] }}
+              transition={{ duration: 0.6, ease: 'easeIn' }}
+              onAnimationComplete={() => setFlyingCartItems((previous) => previous.filter(({ id }) => id !== item.id))}
+              className="pointer-events-none fixed z-[70] flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-[#f2d879] bg-slate-950 text-2xl shadow-lg shadow-black/40"
+              style={{ left: item.startX, top: item.startY }}
+              aria-hidden="true"
+            >
+              {item.imagenUrl ? (
+                <img src={item.imagenUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <span>🍕</span>
+              )}
+            </motion.div>
+          ))}
           <motion.button
+            ref={cartButtonRef}
             key={cartPulse}
             type="button"
             onClick={() => setIsCartOpen(true)}
             disabled={isStoreClosed}
             aria-label={`Abrir carrito${cartItemCount ? `, ${cartItemCount} productos` : ''}`}
-            animate={cartPulse ? { scale: [1, 1.1, 1] } : { scale: 1 }}
+            animate={cartPulse ? { y: [0, -10, 0], scale: [1, 1.12, 1] } : { y: 0, scale: 1 }}
             transition={{ duration: 0.42, ease: 'easeOut' }}
             className="fixed bottom-[90px] right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-[#d4af37] text-slate-950 shadow-lg shadow-black/35 transition-colors hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -845,7 +923,7 @@ export default function HomeCliente() {
                             ) : null}
                             <button
                               type="button"
-                              onClick={() => addToCart(selectedProduct, slideVariant, productVariants.length > 0)}
+                              onClick={(event) => addToCart(selectedProduct, slideVariant, productVariants.length > 0, event.currentTarget)}
                               disabled={isStoreClosed}
                               className="w-full rounded-full bg-[#d4af37] px-5 py-3 text-sm font-semibold text-slate-950 shadow-lg transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-60"
                             >
