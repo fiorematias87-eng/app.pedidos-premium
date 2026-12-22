@@ -125,9 +125,11 @@ export default function HomeCliente() {
   const [selectedProduct, setSelectedProduct] = useState<Producto | null>(null);
   const [selectedProductVariantId, setSelectedProductVariantId] = useState<string | null>(null);
   const [activeProductSlide, setActiveProductSlide] = useState(0);
+  const activeProductSlideRef = useRef(0);
   const [addToast, setAddToast] = useState<{ nombre: string; id: number } | null>(null);
   const [cartPulse, setCartPulse] = useState(0);
   const productDetailsCarouselRef = useRef<HTMLDivElement>(null);
+  const carouselSoundRef = useRef<HTMLAudioElement | null>(null);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('transferencia');
   const [cashAmount, setCashAmount] = useState('');
@@ -160,6 +162,18 @@ export default function HomeCliente() {
     return () => {
       audio.pause();
       addSoundRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const audio = new Audio('/sounds/carrusel.mp3');
+    audio.preload = 'auto';
+    audio.volume = 0.04;
+    carouselSoundRef.current = audio;
+
+    return () => {
+      audio.pause();
+      carouselSoundRef.current = null;
     };
   }, []);
 
@@ -312,14 +326,27 @@ export default function HomeCliente() {
   const openProductInfo = (producto: Producto) => {
     setSelectedProduct(producto);
     setSelectedProductVariantId(null);
+    activeProductSlideRef.current = 0;
     setActiveProductSlide(0);
+  };
+
+  const handleProductSlideChange = (index: number) => {
+    if (activeProductSlideRef.current === index) return;
+    activeProductSlideRef.current = index;
+    setActiveProductSlide(index);
+    const audio = carouselSoundRef.current;
+    if (!audio) return;
+    audio.pause();
+    audio.currentTime = 0;
+    void audio.play().catch((error) => {
+      console.warn('No se pudo reproducir el sonido del carrusel:', error);
+    });
   };
 
   const scrollToProductSlide = (index: number) => {
     const carousel = productDetailsCarouselRef.current;
     if (!carousel) return;
     carousel.scrollTo({ left: index * carousel.clientWidth, behavior: 'smooth' });
-    setActiveProductSlide(index);
     if (index > 0) setSelectedProductVariantId(null);
   };
 
@@ -833,7 +860,7 @@ export default function HomeCliente() {
                       const carousel = event.currentTarget;
                       if (!carousel.clientWidth) return;
                       const nextSlide = Math.round(carousel.scrollLeft / carousel.clientWidth);
-                      setActiveProductSlide((current) => current === nextSlide ? current : nextSlide);
+                      handleProductSlideChange(nextSlide);
                       if (nextSlide > 0) setSelectedProductVariantId(null);
                     }}
                     className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth"

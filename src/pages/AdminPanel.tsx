@@ -786,6 +786,7 @@ export default function AdminPanel() {
   const [localDataTab, setLocalDataTab] = useState<'datos' | 'pagos' | 'horarios'>('datos');
   const [productFormRevision, setProductFormRevision] = useState(0);
   const orderAudioRef = useRef<HTMLAudioElement | null>(null);
+  const statusChangeAudioRef = useRef<HTMLAudioElement | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     pedidos: true,
     productos: true,
@@ -859,6 +860,18 @@ export default function AdminPanel() {
       window.removeEventListener('keydown', unlockAlerts);
       audio.pause();
       orderAudioRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const audio = new Audio('/sounds/agregar.mp3');
+    audio.preload = 'auto';
+    audio.volume = 0.12;
+    statusChangeAudioRef.current = audio;
+
+    return () => {
+      audio.pause();
+      statusChangeAudioRef.current = null;
     };
   }, []);
 
@@ -945,6 +958,16 @@ export default function AdminPanel() {
     } finally {
       setOrdersLoading(false);
     }
+  };
+
+  const playStatusChangeSound = () => {
+    const audio = statusChangeAudioRef.current;
+    if (!audio) return;
+    audio.pause();
+    audio.currentTime = 0;
+    void audio.play().catch((error) => {
+      console.warn('No se pudo reproducir el sonido del cambio de estado:', error);
+    });
   };
 
   // --- Historial avanzado modal helpers (moved inside component)
@@ -1936,19 +1959,23 @@ export default function AdminPanel() {
 
     try {
       await pedidosService.updatePedido(order.id, { estado: next });
+      if (
+        (order.estado === 'en_preparacion' && next === 'en_camino')
+        || (order.estado === 'en_camino' && (next === 'completado' || next === 'entregado'))
+      ) {
+        playStatusChangeSound();
+      }
       const isDeliveredTransition = next === 'entregado' || next === 'completado';
       const wasAlreadyDelivered = order.estado === 'entregado' || order.estado === 'completado';
       if (isDeliveredTransition && !wasAlreadyDelivered) {
         try {
           await accreditCustomerPoints(order);
-          toast.success('Estado actualizado y puntos acreditados ✅');
         } catch (pointsError) {
           console.error('Error acreditando puntos del cliente:', pointsError);
           toast.error('Estado actualizado, pero no se pudieron acreditar los puntos');
         }
         return;
       }
-      toast.success('Estado actualizado');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
       console.error('Error detallado de Supabase:', error);
@@ -1977,6 +2004,7 @@ export default function AdminPanel() {
         estado: 'en_camino',
         repartidor_id: repartidorId,
       });
+      if (order.estado === 'en_preparacion') playStatusChangeSound();
       toast.success('Repartidor asignado');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
@@ -2010,7 +2038,7 @@ export default function AdminPanel() {
         estado: 'en_camino',
         repartidor_id: repartidorId,
       });
-      toast.success('Pedido enviado al repartidor ✅');
+      if (order.estado === 'en_preparacion') playStatusChangeSound();
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
       console.error('Error detallado de Supabase:', error);

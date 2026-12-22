@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, ChevronDown, Clock3, Inbox, MapPin, Search, Truck } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Pedido, Repartidor } from '../../types/delivery';
@@ -30,7 +30,7 @@ type StatusStyle = { label: string; badge: string; card: string; edge: string; s
 
 const statusStyles: Record<Pedido['estado'], StatusStyle> = {
   pendiente: { label: 'PENDIENTE', badge: 'bg-orange-600 text-white', card: 'border-amber-400 bg-yellow-100 border-l-orange-600', edge: 'border-l-orange-600', surface: 'bg-yellow-100' },
-  en_preparacion: { label: 'EN COCINA', badge: 'bg-orange-800 text-white', card: 'border-orange-300 bg-orange-50 border-l-orange-700', edge: 'border-l-orange-700', surface: 'bg-orange-50' },
+  en_preparacion: { label: 'EN COCINA', badge: 'bg-orange-800 text-white', card: 'border-amber-300 bg-yellow-100 border-l-amber-700', edge: 'border-l-amber-700', surface: 'bg-yellow-100' },
   en_camino: { label: 'EN CAMINO', badge: 'bg-blue-700 text-white', card: 'border-blue-300 bg-blue-50 border-l-blue-700', edge: 'border-l-blue-700', surface: 'bg-blue-50' },
   completado: { label: 'COMPLETADO', badge: 'bg-green-700 text-white', card: 'border-green-300 bg-green-50 border-l-green-700', edge: 'border-l-green-700', surface: 'bg-green-50' },
   entregado: { label: 'ENTREGADO', badge: 'bg-green-700 text-white', card: 'border-green-300 bg-green-50 border-l-green-700', edge: 'border-l-green-700', surface: 'bg-green-50' },
@@ -200,6 +200,28 @@ export default function KanbanOrders({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('todos');
   const [search, setSearch] = useState('');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [sentFeedbackOrderIds, setSentFeedbackOrderIds] = useState<Set<string>>(() => new Set());
+  const sentFeedbackTimers = useRef<Map<string, number>>(new Map());
+
+  useEffect(() => () => {
+    sentFeedbackTimers.current.forEach((timer) => window.clearTimeout(timer));
+    sentFeedbackTimers.current.clear();
+  }, []);
+
+  const showSentFeedback = (orderId: string) => {
+    setSentFeedbackOrderIds((previous) => new Set(previous).add(orderId));
+    const previousTimer = sentFeedbackTimers.current.get(orderId);
+    if (previousTimer) window.clearTimeout(previousTimer);
+    const timer = window.setTimeout(() => {
+      setSentFeedbackOrderIds((previous) => {
+        const next = new Set(previous);
+        next.delete(orderId);
+        return next;
+      });
+      sentFeedbackTimers.current.delete(orderId);
+    }, 1000);
+    sentFeedbackTimers.current.set(orderId, timer);
+  };
 
   useEffect(() => {
     if (focusNewOrdersSignal > 0) {
@@ -223,6 +245,7 @@ export default function KanbanOrders({
     if (action.next) {
       void handleAdvanceStatus(order, action.next);
     } else {
+      showSentFeedback(order.id);
       void handleQuickAssign(order);
     }
   };
@@ -260,19 +283,22 @@ export default function KanbanOrders({
   const renderPrimaryAction = (order: Pedido, compact = false) => {
     const action = getNextAction(order);
     if (!action) return null;
+    const showSentFeedbackState = sentFeedbackOrderIds.has(order.id);
     return (
-      <button
+      <motion.button
         type="button"
         data-primary-action
         data-compact-action={compact ? '' : undefined}
         onClick={() => runPrimaryAction(order)}
-        className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-extrabold text-white transition ${action.tone} ${compact ? 'h-12 w-[4.75rem] min-h-0 flex-col gap-0.5 px-1 text-[10px] leading-tight' : 'w-full sm:text-sm'}`}
+        animate={showSentFeedbackState ? { scale: [1, 0.95, 1.08, 1] } : { scale: 1 }}
+        transition={{ duration: showSentFeedbackState ? 0.45 : 0.18, ease: 'easeOut' }}
+        className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-extrabold text-white transition-colors ${showSentFeedbackState ? 'bg-green-600 hover:bg-green-700' : action.tone} ${compact ? 'h-12 w-[4.75rem] min-h-0 flex-col gap-0.5 px-1 text-[10px] leading-tight' : 'w-full sm:text-sm'}`}
         aria-label={`${action.label}: ${order.cliente_nombre}`}
         title={action.label}
       >
         <action.icon className={`shrink-0 ${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'}`} />
         {action.label}
-      </button>
+      </motion.button>
     );
   };
 
@@ -363,7 +389,7 @@ export default function KanbanOrders({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
-                className={`overflow-hidden rounded-xl border border-l-[6px] shadow-sm ${status.card} ${order.estado === 'pendiente' ? 'ring-2 ring-orange-400/40' : ''}`}
+                className={`overflow-hidden rounded-xl border border-l-[6px] shadow-sm transition-colors duration-700 ease-in-out ${status.card} ${order.estado === 'pendiente' ? 'ring-2 ring-orange-400/40' : ''}`}
               >
                 <div className={`grid min-w-0 items-center ${getNextAction(order) ? 'grid-cols-[minmax(0,1fr)_5rem]' : 'grid-cols-1'}`}>
                   <button
@@ -419,7 +445,7 @@ export default function KanbanOrders({
                   return (
                     <React.Fragment key={order.id}>
                       <tr className={`border-b border-slate-200 ${order.estado === 'pendiente' ? 'ring-1 ring-inset ring-orange-400/40' : ''}`}>
-                        <td className={`border-l-[6px] px-2 py-2 ${status.edge} ${status.surface}`}>
+                        <td className={`border-l-[6px] px-2 py-2 transition-colors duration-700 ease-in-out ${status.edge} ${status.surface}`}>
                           <button type="button" aria-expanded={expanded} onClick={() => setExpandedOrderId(expanded ? null : order.id)} className="flex min-h-0 w-full items-center gap-1 text-left">
                             <span className="truncate text-[11px] font-extrabold text-slate-900">#{order.id.slice(0, 6)}</span>
                             <ChevronDown className={`h-3 w-3 shrink-0 text-slate-600 transition ${expanded ? 'rotate-180' : ''}`} />
