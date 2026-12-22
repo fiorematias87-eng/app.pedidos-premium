@@ -90,6 +90,7 @@ export default function HomeCliente() {
   const [isLoading, setIsLoading] = useState(true);
   const categoriesCarouselRef = useRef<HTMLDivElement>(null);
   const [activeCategoryIndex, setActiveCategoryIndex] = useState(0);
+  const [categoryCarouselEndPadding, setCategoryCarouselEndPadding] = useState(32);
   const [flyingCartItems, setFlyingCartItems] = useState<FlyingCartItem[]>([]);
   const cartButtonRef = useRef<HTMLButtonElement>(null);
   const addSoundRef = useRef<HTMLAudioElement | null>(null);
@@ -153,6 +154,29 @@ export default function HomeCliente() {
   useEffect(() => {
     document.title = config?.nombre ? `${config.nombre} | Tienda` : 'Lo de Fiore | Tienda';
   }, [config?.nombre]);
+
+  useEffect(() => {
+    const carousel = categoriesCarouselRef.current;
+    if (!carousel) return;
+
+    const updateEndPadding = () => {
+      const categories = carousel.querySelectorAll<HTMLElement>('[data-category-slide]');
+      const lastCategory = categories.item(categories.length - 1);
+      if (!lastCategory) return;
+      const nextEndPadding = Math.max(
+        32,
+        Math.ceil((carousel.clientWidth - lastCategory.offsetWidth) / 2)
+      );
+      setCategoryCarouselEndPadding((current) =>
+        current === nextEndPadding ? current : nextEndPadding
+      );
+    };
+
+    updateEndPadding();
+    const resizeObserver = new ResizeObserver(updateEndPadding);
+    resizeObserver.observe(carousel);
+    return () => resizeObserver.disconnect();
+  }, [categories.length, isLoading]);
 
   useEffect(() => {
     const audio = new Audio('/sounds/agregar.mp3');
@@ -382,6 +406,24 @@ export default function HomeCliente() {
     carousel.scrollTo({ left: index * carousel.clientWidth, behavior: 'smooth' });
     if (index > 0) setSelectedProductVariantId(null);
   };
+
+  useEffect(() => {
+    if (!selectedProduct || photoVariants.length === 0) return;
+
+    const interval = window.setInterval(() => {
+      const carousel = productDetailsCarouselRef.current;
+      if (!carousel) return;
+      const nextSlide = (activeProductSlideRef.current + 1) % (photoVariants.length + 1);
+      carousel.scrollTo({ left: nextSlide * carousel.clientWidth, behavior: 'smooth' });
+    }, 3000);
+
+    return () => window.clearInterval(interval);
+  }, [photoVariants.length, selectedCategory, selectedProduct?.id]);
+
+  useEffect(() => {
+    if (!selectedProduct) return;
+    productDetailsCarouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+  }, [selectedCategory]);
 
   const addToCart = (
     producto: Producto,
@@ -722,19 +764,20 @@ export default function HomeCliente() {
                           setSelectedCategory((current) => current === closestCategory.id ? current : closestCategory.id);
                         }
                       }}
-                      className="flex gap-5 overflow-x-auto overscroll-x-none px-5 py-2"
-                      style={{ scrollbarWidth: 'none', scrollSnapType: 'none' }}
+                      className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-none scroll-smooth px-5 pr-8 py-2 scroll-pl-5 scroll-pr-8"
+                      style={{ scrollbarWidth: 'none' }}
                     >
                       {categoryOptions.map((category, index) => (
                         <button
                           key={category.id}
                           data-category-slide
                           onClick={() => scrollToCategory(index)}
-                          className={`min-h-9 flex-none whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors duration-300 ease-out ${selectedCategory === category.id ? 'border-[#d4af37] text-[#d4af37]' : 'border-transparent text-slate-300 hover:text-white'}`}
+                          className={`min-h-9 flex-none snap-center whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors duration-300 ease-out ${selectedCategory === category.id ? 'border-[#d4af37] text-[#d4af37]' : 'border-transparent text-slate-300 hover:text-white'}`}
                         >
                           {category.nombre}
                         </button>
                       ))}
+                      <span aria-hidden="true" className="flex-none" style={{ width: categoryCarouselEndPadding }} />
                     </div>
                   </div>
                 </div>
