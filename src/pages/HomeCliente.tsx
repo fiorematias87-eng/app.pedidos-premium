@@ -453,9 +453,12 @@ export default function HomeCliente() {
           ? `\n🎁 ¡PREMIO CANJEADO! 1x ${premio.nombre} ($0)`
           : '';
         const pagoDetalle = params.paymentMethod === 'efectivo'
-          ? `${pagoLabel}\nPaga con: ${formatCurrency(Number.parseFloat(params.cashAmount))}`
+          ? `${pagoLabel}\n💵 *Paga con:* ${formatCurrency(Number.parseFloat(params.cashAmount))}\n💵 *Vuelto:* ${formatCurrency(Number.parseFloat(params.cashAmount) - params.total)}`
           : pagoLabel;
-        const mensaje = `*NUEVO PEDIDO* 🛒\n\n${detalle}${premioDetalle}\n\n*Subtotal:* $${params.subtotal}\n*Envío:* $${params.envio}\n*Total:* $${params.total}\n\n*Datos:*\nNombre: ${nombreCliente}\nTeléfono: ${telefonoCliente}\nDirección: ${direccionCliente}${params.entre_calles ? `\nEntre calles: ${params.entre_calles}` : ''}\nEntrega: ${tipoEntrega}\nPago: ${pagoDetalle}\n\nNotas: ${params.notas || 'N/A'}\n\n📍 Sigue la preparación y el mapa de tu repartidor en tiempo real aquí:\n${window.location.origin}/pedido/${pedidoId}`;
+        const comprobante = params.paymentMethod === 'transferencia'
+          ? '\n\n⚠️ *PEGUE SU COMPROBANTE AQUÍ* ⚠️\nPor favor enviá la foto de tu transferencia para confirmar tu pedido.'
+          : '';
+        const mensaje = `*NUEVO PEDIDO* 🛒\n\n${detalle}${premioDetalle}\n\n*Subtotal:* $${params.subtotal}\n*Envío:* $${params.envio}\n*Total:* $${params.total}\n\n*Datos:*\nNombre: ${nombreCliente}\nTeléfono: ${telefonoCliente}\nDirección: ${direccionCliente}${params.entre_calles ? `\nEntre calles: ${params.entre_calles}` : ''}\nEntrega: ${tipoEntrega}\nPago: ${pagoDetalle}\n\nNotas: ${params.notas || 'N/A'}${comprobante}\n\n📍 Sigue la preparación y el mapa de tu repartidor en tiempo real aquí:\n${window.location.origin}/pedido/${pedidoId}`;
         return `https://api.whatsapp.com/send?phone=${params.whatsappNumber}&text=${encodeURIComponent(mensaje)}`;
       },
     };
@@ -931,7 +934,7 @@ export default function HomeCliente() {
                         <form onSubmit={handleCheckout} className="space-y-4">
                           {paymentMethod === 'efectivo' ? (
                             <label className="block space-y-2 text-sm text-slate-300">
-                              <span>¿Con cuánto pagás?</span>
+                              <span>¿Con cuánto pagás? $ ____</span>
                               <input
                                 type="text"
                                 inputMode="numeric"
@@ -940,7 +943,7 @@ export default function HomeCliente() {
                                 value={cashAmount}
                                 onChange={(event) => setCashAmount(event.target.value.replace(/\D/g, ''))}
                                 className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-4 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#d4af37]/60"
-                                placeholder="Ej: 6000"
+                                placeholder="Ej: 20.000"
                               />
                             </label>
                           ) : null}
