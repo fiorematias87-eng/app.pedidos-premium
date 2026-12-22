@@ -361,6 +361,7 @@ export default function HomeCliente() {
     if (activeProductSlideRef.current === index) return;
     activeProductSlideRef.current = index;
     setActiveProductSlide(index);
+    console.log('carrusel sonido');
     const audio = carouselSoundRef.current;
     if (!audio) return;
     void (async () => {

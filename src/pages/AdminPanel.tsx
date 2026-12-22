@@ -2234,7 +2234,7 @@ export default function AdminPanel() {
                 type="button"
                 onClick={() => void handleTestMobileNotification()}
                 disabled={testingNotification}
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-800 shadow-sm transition hover:bg-sky-100 sm:px-3 sm:text-xs"
+                className="hidden min-h-8 items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-800 shadow-sm transition hover:bg-sky-100 sm:inline-flex sm:px-3 sm:text-xs"
               >
                 <Smartphone className="h-4 w-4 shrink-0" />
                 {testingNotification ? 'Probando...' : 'Probar notificación en celu'}
