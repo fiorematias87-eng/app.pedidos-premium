@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Banknote, ChevronLeft, ChevronRight, Clock, Copy, CreditCard, MapPin, Plus, Search, ShoppingCart, Store, Truck, X } from 'lucide-react';
+import { ArrowLeft, Banknote, ChevronLeft, ChevronRight, Clock, Copy, CreditCard, Gift, MapPin, Plus, Search, ShoppingCart, Store, TicketPercent, Truck, Users, X } from 'lucide-react';
 import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
 import { toast } from 'sonner';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
 import { supabase } from '../lib/supabase';
-import type { Categoria, Producto, TiendaConfig, VarianteProducto } from '../types/delivery';
+import type { Categoria, Producto, Promocion, PromocionProducto, TiendaConfig, VarianteProducto } from '../types/delivery';
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('es-AR', {
@@ -21,6 +21,7 @@ type CartItem = {
   precio: number;
   cantidad: number;
   esPremio?: boolean;
+  esPromocion?: boolean;
 };
 
 type FlyingCartItem = {
@@ -42,6 +43,19 @@ const limpiarTelefono = (tel: string) => {
     limpio = '549' + limpio;
   }
   return limpio;
+};
+
+const getArgentinaDate = () => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === 'year')?.value || '';
+  const month = parts.find((part) => part.type === 'month')?.value || '';
+  const day = parts.find((part) => part.type === 'day')?.value || '';
+  return `${year}-${month}-${day}`;
 };
 
 type CheckoutCustomerData = {
@@ -188,8 +202,20 @@ function ProductCardImageCarousel({
 
 export default function HomeCliente() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const referralCodeFromUrl = searchParams.get('ref')?.trim().toUpperCase() || null;
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [activeStoreSection, setActiveStoreSection] = useState<'menu' | 'juegos'>('menu');
+  const [activeGameTab, setActiveGameTab] = useState<'puntos' | 'promos' | 'amigo'>('puntos');
+  const [todayArgentina, setTodayArgentina] = useState(getArgentinaDate);
+  const [promotions, setPromotions] = useState<Promocion[]>([]);
+  const [promotionLoadError, setPromotionLoadError] = useState(false);
+  const [inviteCode, setInviteCode] = useState('');
+  const [invitedFriends, setInvitedFriends] = useState(0);
+  const [invitePoints, setInvitePoints] = useState(0);
+  const [loadingInvite, setLoadingInvite] = useState(false);
+  const [inviteStatsPhone, setInviteStatsPhone] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
   const initialCheckoutData = getStoredCheckoutCustomerData();
   const [cliente, setCliente] = useState(initialCheckoutData.nombre);
@@ -268,7 +294,15 @@ export default function HomeCliente() {
   const isStoreClosed = config?.abierto === false;
   const puntosRequeridos = Number(config?.puntos_requeridos || 0);
   const productoPremio = products.find((product) => product.id === config?.puntos_premio_producto_id) || null;
-  const clubActivo = config?.puntos_juego_activo === true && Boolean(productoPremio) && puntosRequeridos > 0;
+  const juegoDePuntosActivo = config?.puntos_juego_activo === true && Boolean(productoPremio) && puntosRequeridos > 0;
+  const activePromotions = useMemo(
+    () => promotions.filter((promotion) =>
+      promotion.activa
+      && promotion.fecha_inicio <= todayArgentina
+      && promotion.fecha_fin >= todayArgentina
+    ),
+    [promotions, todayArgentina]
+  );
   const categoryOptions = [{ id: 'all', nombre: 'Todo' }, ...categories.map(({ id, nombre }) => ({ id, nombre }))];
   const productVariants = selectedProduct?.variantes || [];
   const photoVariants = productVariants.filter((variant) => Boolean(variant.foto?.trim()));
@@ -476,6 +510,27 @@ export default function HomeCliente() {
   }, [telefono]);
 
   useEffect(() => {
+    const interval = window.setInterval(() => setTodayArgentina(getArgentinaDate()), 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const loadPromotions = async () => {
+    const [{ data: promotionRows, error: promotionError }, { data: productRows, error: productError }] = await Promise.all([
+      supabase.from('promociones').select('*').eq('activa', true),
+      supabase.from('promocion_productos').select('promocion_id,producto_id,cantidad'),
+    ]);
+    if (promotionError) throw promotionError;
+    if (productError) throw productError;
+
+    const rows = (productRows || []) as Array<PromocionProducto & { promocion_id: string }>;
+    setPromotions(((promotionRows || []) as Promocion[]).map((promotion) => ({
+      ...promotion,
+      productos: rows.filter((row) => row.promocion_id === promotion.id),
+    })));
+    setPromotionLoadError(false);
+  };
+
+  useEffect(() => {
     const loadAllData = async () => {
       try {
         const [resConfig, resCats, resProds] = await Promise.all([
@@ -495,6 +550,10 @@ export default function HomeCliente() {
     };
 
     void loadAllData();
+    void loadPromotions().catch((error) => {
+      console.error('Error cargando promociones:', error);
+      setPromotionLoadError(true);
+    });
 
     const channel = supabase.channel('public:all');
     channel.on('postgres_changes', { event: '*', schema: 'public', table: 'tienda_config', filter: 'id=eq.store' }, (payload) => {
@@ -512,6 +571,18 @@ export default function HomeCliente() {
         if (result.data) setProducts((result.data as Producto[]).filter((item) => item.disponible));
       });
     });
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'promociones' }, () => {
+      void loadPromotions().catch((error) => {
+        console.error('Error actualizando promociones:', error);
+        setPromotionLoadError(true);
+      });
+    });
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'promocion_productos' }, () => {
+      void loadPromotions().catch((error) => {
+        console.error('Error actualizando productos de promociones:', error);
+        setPromotionLoadError(true);
+      });
+    });
 
     void channel.subscribe();
 
@@ -521,7 +592,7 @@ export default function HomeCliente() {
   }, []);
 
   useEffect(() => {
-    const telefonoActual = telefono.trim();
+    const telefonoActual = telefono.trim() ? limpiarTelefono(telefono) : '';
     if (!telefonoActual) return;
 
     const channel = supabase.channel('public:all-puntos-clientes');
@@ -737,6 +808,72 @@ export default function HomeCliente() {
     }
   };
 
+  const addPromotionToCart = (promotion: Promocion) => {
+    if (isStoreClosed) {
+      toast.error('El local está cerrado en este momento.');
+      return;
+    }
+
+    setCart((previous) => {
+      const existing = previous.find((item) => item.id === promotion.id && item.esPromocion);
+      if (existing) {
+        return previous.map((item) => item.id === promotion.id && item.esPromocion
+          ? { ...item, cantidad: item.cantidad + 1 }
+          : item);
+      }
+      return [...previous, {
+        id: promotion.id,
+        nombre: promotion.nombre,
+        descripcion: promotion.descripcion,
+        precio: Number(promotion.precio_promocional),
+        cantidad: 1,
+        esPromocion: true,
+      }];
+    });
+    setAddToast((previous) => ({ nombre: promotion.nombre, id: (previous?.id || 0) + 1 }));
+    setCartPulse((previous) => previous + 1);
+  };
+
+  const loadInviteDetails = async () => {
+    const phone = telefono.trim() ? limpiarTelefono(telefono) : '';
+    if (phone.length < 8) {
+      toast.error('Ingresá tu teléfono para crear tu código de invitación.');
+      return;
+    }
+
+    setLoadingInvite(true);
+    try {
+      const { data: codeData, error: codeError } = await supabase.rpc('get_or_create_invite_code', {
+        p_cliente_telefono: phone,
+      });
+      if (codeError) throw codeError;
+      const code = String(codeData || '');
+      if (!code) throw new Error('No se recibió un código de invitación.');
+
+      const { data: statsData, error: statsError } = await supabase.rpc('get_invite_stats', {
+        p_cliente_telefono: phone,
+      });
+      if (statsError) throw statsError;
+      const stats = Array.isArray(statsData) ? statsData[0] : statsData;
+      setInviteCode(code);
+      setInvitedFriends(Number(stats?.amigos_invitados || 0));
+      setInvitePoints(Number(stats?.puntos_ganados || 0));
+      setInviteStatsPhone(phone);
+    } catch (error) {
+      console.error('Error cargando código y estadísticas de invitación:', error);
+      toast.error('No se pudo cargar tu código. Intentá nuevamente.');
+    } finally {
+      setLoadingInvite(false);
+    }
+  };
+
+  const shareInviteOnWhatsApp = () => {
+    if (!inviteCode) return;
+    const invitationLink = `${window.location.origin}/?ref=${encodeURIComponent(inviteCode)}`;
+    const message = `Bajate la app y pedí acá, nos dan puntos a los dos\n${invitationLink}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+  };
+
   useEffect(() => {
     if (!addToast) return;
     const timeout = window.setTimeout(() => setAddToast(null), 2000);
@@ -744,7 +881,7 @@ export default function HomeCliente() {
   }, [addToast]);
 
   const agregarPremioGratis = async () => {
-    if (!clubActivo || !productoPremio || premioAgregado || cargandoCanje || misPuntos < puntosRequeridos) return;
+    if (!juegoDePuntosActivo || !productoPremio || premioAgregado || cargandoCanje || misPuntos < puntosRequeridos) return;
 
     const clienteTelefono = limpiarTelefono(telefono);
     if (!clienteTelefono) {
@@ -827,6 +964,7 @@ export default function HomeCliente() {
     paymentMethod: PaymentMethod;
     cashAmount: string;
     whatsappNumber: string;
+    codigo_referido: string | null;
   }) => {
     const nombreCliente = params.cliente.trim() || 'Cliente General';
     const telefonoIngresado = params.telefono.trim();
@@ -845,6 +983,7 @@ export default function HomeCliente() {
         cliente: nombreCliente,
         cliente_nombre: nombreCliente,
         cliente_telefono: telefonoCliente,
+        codigo_referido: params.codigo_referido,
         cliente_direccion: direccionCliente,
         entre_calles: params.entre_calles || null,
         items: params.cart.map((item) => ({
@@ -927,6 +1066,7 @@ export default function HomeCliente() {
         paymentMethod,
         cashAmount,
         whatsappNumber: num,
+        codigo_referido: referralCodeFromUrl,
       });
 
       try {
@@ -1008,6 +1148,16 @@ export default function HomeCliente() {
               </motion.div>
 
               <div className="sticky top-0 z-30 min-w-0 bg-[#0f172a]/95 backdrop-blur-md">
+                  <nav aria-label="Secciones de la tienda" className="grid grid-cols-2 gap-2 border-b border-[#d4af37]/15 px-3 py-2 sm:px-5">
+                    <button type="button" onClick={() => setActiveStoreSection('menu')} aria-current={activeStoreSection === 'menu' ? 'page' : undefined} className={`min-h-11 rounded-full px-3 text-sm font-bold transition ${activeStoreSection === 'menu' ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                      Menú
+                    </button>
+                    <button type="button" onClick={() => setActiveStoreSection('juegos')} aria-current={activeStoreSection === 'juegos' ? 'page' : undefined} className={`min-h-11 rounded-full px-3 text-sm font-bold transition ${activeStoreSection === 'juegos' ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                      Juegos y Promociones
+                    </button>
+                  </nav>
+                  {activeStoreSection === 'menu' ? (
+                    <>
                   <label className="mx-3 flex min-w-0 items-center gap-2 border-b border-slate-700/80 px-2 py-2 sm:mx-5">
                     <Search className="h-5 w-5 text-slate-400" />
                     <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar producto por nombre..." className="min-w-0 flex-1 bg-transparent text-base text-slate-100 outline-none placeholder:text-slate-500" />
@@ -1042,8 +1192,23 @@ export default function HomeCliente() {
                       <span aria-hidden="true" className="flex-none" style={{ width: categoryCarouselEndPadding }} />
                     </div>
                   </div>
+                    </>
+                  ) : (
+                    <nav aria-label="Juegos y Promociones" className="flex gap-2 overflow-x-auto px-3 py-2 sm:px-5">
+                      {[
+                        { id: 'puntos' as const, label: 'Mis Puntos', icon: Gift },
+                        { id: 'promos' as const, label: 'Promos y Combos', icon: TicketPercent },
+                        { id: 'amigo' as const, label: 'Invitá a un amigo', icon: Users },
+                      ].map(({ id, label, icon: Icon }) => (
+                        <button key={id} type="button" onClick={() => setActiveGameTab(id)} aria-current={activeGameTab === id ? 'page' : undefined} className={`inline-flex min-h-10 flex-none items-center gap-2 rounded-full px-4 text-sm font-semibold transition ${activeGameTab === id ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                          <Icon className="h-4 w-4" />{label}
+                        </button>
+                      ))}
+                    </nav>
+                  )}
                 </div>
 
+                {activeStoreSection === 'menu' ? (
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div
                       key={selectedCategory}
@@ -1106,20 +1271,124 @@ export default function HomeCliente() {
                       ))}
                     </motion.div>
                   </AnimatePresence>
-
-                {clubActivo ? (
-                  <div className="min-w-0 px-4 py-3 text-center">
-                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#d4af37]">Club de Premios</p>
-                    <p className="mt-1 break-words text-sm leading-6 text-slate-200">
-                      🔥 ¡Club de Premios! Sumá puntos con tu compra. ¡Tenés <span className="text-[#d4af37]">{misPuntos}</span> puntos! Canjeá <span className="text-[#d4af37]">{puntosRequeridos}</span> puntos por un <span className="text-[#d4af37]">{productoPremio?.nombre}</span> Gratis
-                    </p>
-                    {misPuntos >= puntosRequeridos && !premioAgregado ? (
-                      <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="mt-2 rounded-full bg-[#d4af37] px-4 py-2 text-sm font-bold text-slate-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
-                        Agregar Premio Gratis al Pedido
-                      </button>
+                ) : (
+                  <div className="mx-auto min-h-[50vh] w-full max-w-3xl px-4 py-5">
+                    {activeGameTab === 'puntos' ? (
+                      <section className="space-y-4 rounded-3xl border border-[#d4af37]/25 bg-slate-900/80 p-5 text-center shadow-xl shadow-black/20">
+                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#d4af37]/15 text-[#f2d879]">
+                          <Gift className="h-7 w-7" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#d4af37]">Mis Puntos</p>
+                          <h2 className="mt-2 text-3xl font-extrabold text-white">{misPuntos} puntos</h2>
+                          <p className="mt-2 text-sm text-slate-300">
+                            {juegoDePuntosActivo
+                              ? `Canjeá ${puntosRequeridos} puntos por ${productoPremio?.nombre} gratis.`
+                              : 'Sumá puntos con tus pedidos y consultá tu saldo desde tu teléfono.'}
+                          </p>
+                        </div>
+                        {juegoDePuntosActivo ? (
+                          <div className="space-y-2 text-left">
+                            <div className="flex justify-between text-xs font-semibold text-slate-300">
+                              <span>Progreso al premio</span>
+                              <span>{Math.min(misPuntos, puntosRequeridos)} / {puntosRequeridos}</span>
+                            </div>
+                            <div className="h-3 overflow-hidden rounded-full bg-slate-700">
+                              <div className="h-full rounded-full bg-gradient-to-r from-[#d4af37] to-amber-300 transition-all" style={{ width: `${Math.min(100, (misPuntos / puntosRequeridos) * 100)}%` }} />
+                            </div>
+                          </div>
+                        ) : null}
+                        {juegoDePuntosActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
+                          <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="min-h-11 rounded-full bg-[#d4af37] px-5 py-2 text-sm font-bold text-slate-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
+                            Agregar Premio Gratis al Pedido
+                          </button>
+                        ) : null}
+                        {!telefono.trim() ? <p className="text-xs text-slate-400">Ingresá tu teléfono en el checkout para consultar tus puntos.</p> : null}
+                      </section>
+                    ) : null}
+                    {activeGameTab === 'promos' ? (
+                      <section className="space-y-4">
+                        <div>
+                          <h2 className="text-2xl font-bold text-white">Promos y Combos</h2>
+                          <p className="mt-1 text-sm text-slate-400">Promociones vigentes para disfrutar en tu pedido.</p>
+                        </div>
+                        {promotionLoadError ? (
+                          <div className="space-y-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-center">
+                            <p className="text-sm text-rose-200">No se pudieron cargar las promociones.</p>
+                            <button type="button" onClick={() => void loadPromotions().catch((error) => {
+                              console.error('Error reintentando cargar promociones:', error);
+                              setPromotionLoadError(true);
+                            })} className="min-h-10 rounded-full border border-rose-300/30 px-4 text-sm font-semibold text-rose-100">
+                              Reintentar
+                            </button>
+                          </div>
+                        ) : activePromotions.length ? activePromotions.map((promotion) => (
+                          <article key={promotion.id} className="rounded-3xl border border-[#d4af37]/25 bg-slate-900/80 p-4 shadow-lg shadow-black/15 sm:p-5">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="min-w-0">
+                                <h3 className="text-lg font-bold text-white">{promotion.nombre}</h3>
+                                <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-300">{promotion.descripcion}</p>
+                                <p className="mt-2 text-xs text-slate-500">Vigente hasta el {promotion.fecha_fin}</p>
+                              </div>
+                              <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                                <p className="text-xl font-extrabold text-[#f2d879]">{formatCurrency(Number(promotion.precio_promocional))}</p>
+                                <button type="button" onClick={() => addPromotionToCart(promotion)} disabled={isStoreClosed} className="min-h-11 rounded-full bg-[#d4af37] px-5 text-sm font-bold text-slate-950 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-60">
+                                  Agregar al pedido
+                                </button>
+                              </div>
+                            </div>
+                          </article>
+                        )) : (
+                          <p className="rounded-2xl border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">No hay promociones vigentes en este momento.</p>
+                        )}
+                      </section>
+                    ) : null}
+                    {activeGameTab === 'amigo' ? (
+                      <section className="space-y-4 rounded-3xl border border-[#d4af37]/25 bg-slate-900/80 p-5 shadow-xl shadow-black/20">
+                        <div className="text-center">
+                          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#d4af37]/15 text-[#f2d879]">
+                            <Users className="h-7 w-7" />
+                          </div>
+                          <h2 className="mt-3 text-2xl font-bold text-white">Invitá a un amigo</h2>
+                          <p className="mt-2 text-sm leading-6 text-slate-300">Compartí tu código. Cuando tu amigo haga su primer pedido, reciben 15 puntos cada uno.</p>
+                        </div>
+                        <label className="block space-y-2 text-sm text-slate-300">
+                          <span>Tu teléfono</span>
+                          <input type="tel" inputMode="tel" value={telefono} onChange={(event) => setTelefono(event.target.value)} placeholder="Ej: 11 1234 5678" className="min-h-12 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 text-white outline-none focus:border-[#d4af37]" />
+                        </label>
+                        {!inviteCode || inviteStatsPhone !== limpiarTelefono(telefono) ? (
+                          <button type="button" onClick={() => void loadInviteDetails()} disabled={loadingInvite} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#d4af37] px-5 text-sm font-bold text-slate-950 disabled:opacity-60">
+                            {loadingInvite ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-950/30 border-t-slate-950" />Generando código...</> : 'Generar mi código'}
+                          </button>
+                        ) : (
+                          <>
+                            <div className="rounded-2xl border border-slate-700 bg-slate-950 p-4 text-center">
+                              <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Tu código</p>
+                              <p className="mt-1 text-2xl font-extrabold tracking-[0.2em] text-[#f2d879]">{inviteCode}</p>
+                            </div>
+                            <button type="button" onClick={shareInviteOnWhatsApp} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-5 text-sm font-bold text-emerald-950 hover:bg-emerald-400">
+                              Compartir por WhatsApp
+                            </button>
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="rounded-2xl border border-slate-700 bg-slate-950 p-4 text-center">
+                                <p className="text-2xl font-extrabold text-white">{invitedFriends}</p>
+                                <p className="mt-1 text-xs text-slate-400">Amigos con primer pedido</p>
+                              </div>
+                              <div className="rounded-2xl border border-slate-700 bg-slate-950 p-4 text-center">
+                                <p className="text-2xl font-extrabold text-white">{invitePoints}</p>
+                                <p className="mt-1 text-xs text-slate-400">Puntos ganados</p>
+                              </div>
+                            </div>
+                            <button type="button" onClick={() => void loadInviteDetails()} disabled={loadingInvite} className="min-h-10 w-full rounded-full border border-slate-700 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-60">
+                              Actualizar estadísticas
+                            </button>
+                          </>
+                        )}
+                        {referralCodeFromUrl ? <p className="text-center text-xs text-emerald-300">Tu primer pedido se vinculará al código de invitación {referralCodeFromUrl}.</p> : null}
+                      </section>
                     ) : null}
                   </div>
-                ) : null}
+                )}
             </section>
 
             </div>
@@ -1350,7 +1619,29 @@ export default function HomeCliente() {
                           ))}
                         </div>
 
-                        {clubActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
+                        {activePromotions.length ? (
+                          <section className="space-y-3 rounded-3xl border border-[#d4af37]/25 bg-[#d4af37]/5 p-4">
+                            <div>
+                              <h3 className="text-base font-bold text-[#f2d879]">Completá tu combo</h3>
+                              <p className="mt-1 text-xs text-slate-400">Sumá una promo vigente a tu pedido.</p>
+                            </div>
+                            <div className="space-y-2">
+                              {activePromotions.map((promotion) => (
+                                <div key={promotion.id} className="flex items-center justify-between gap-3 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3">
+                                  <div className="min-w-0">
+                                    <p className="truncate text-sm font-semibold text-white">{promotion.nombre}</p>
+                                    <p className="text-xs text-[#f2d879]">{formatCurrency(Number(promotion.precio_promocional))}</p>
+                                  </div>
+                                  <button type="button" onClick={() => addPromotionToCart(promotion)} disabled={isStoreClosed} className="min-h-10 shrink-0 rounded-full bg-[#d4af37] px-4 text-xs font-bold text-slate-950 disabled:opacity-60">
+                                    Agregar al pedido
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </section>
+                        ) : null}
+
+                        {juegoDePuntosActivo && misPuntos >= puntosRequeridos && !premioAgregado ? (
                           <button type="button" onClick={() => void agregarPremioGratis()} disabled={premioAgregado || cargandoCanje} className="w-full rounded-3xl border border-[#f5df8e]/50 bg-gradient-to-r from-[#d4af37] to-[#f59e0b] px-4 py-4 text-sm font-bold text-slate-950 shadow-lg shadow-[#d4af37]/15 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
                             [ Agregar Premio Gratis al Pedido ]
                           </button>

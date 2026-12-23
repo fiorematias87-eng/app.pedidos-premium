@@ -23,6 +23,23 @@ export interface TiendaConfig {
   updated_at?: string | null;
 }
 
+export interface PromocionProducto {
+  producto_id: string;
+  cantidad: number;
+  producto?: Pick<Producto, 'id' | 'nombre'> | null;
+}
+
+export interface Promocion {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  precio_promocional: number;
+  fecha_inicio: string;
+  fecha_fin: string;
+  activa: boolean;
+  productos?: PromocionProducto[];
+}
+
 export interface Categoria {
   id: string;
   nombre: string;
@@ -67,6 +84,7 @@ export interface Pedido {
   id: string;
   cliente_nombre: string;
   cliente_telefono: string;
+  codigo_referido?: string | null;
   cliente_direccion: string;
   items: Array<{
     nombre: string;
