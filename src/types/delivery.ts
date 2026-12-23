@@ -40,6 +40,15 @@ export interface Promocion {
   productos?: PromocionProducto[];
 }
 
+export interface ComboSugeridoConfig {
+  id: string;
+  activa: boolean;
+  fecha_inicio: string;
+  fecha_fin: string;
+  coca_producto_id: string | null;
+  postre_producto_id: string | null;
+}
+
 export interface Categoria {
   id: string;
   nombre: string;

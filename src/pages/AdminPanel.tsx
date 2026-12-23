@@ -9,6 +9,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import TicketComanda from '../components/admin/TicketComanda';
 import KanbanOrders from '../components/admin/KanbanOrders';
 import PromotionManager from '../components/admin/PromotionManager';
+import CartComboManager from '../components/admin/CartComboManager';
 import type { Categoria, EstadoPedido, Pedido, Producto, Repartidor, TiendaConfig, VarianteProducto } from '../types/delivery';
 
 const initialConfig: TiendaConfig = {
@@ -2688,6 +2689,12 @@ export default function AdminPanel() {
                 </div>
               );
               })}
+
+          {adminView === 'puntos' ? (
+            <div className="mt-4 min-w-0 rounded-2xl border border-slate-700 bg-slate-950 p-3 shadow-sm sm:rounded-[24px] sm:p-5">
+              <CartComboManager products={products} />
+            </div>
+          ) : null}
 
         </div>
       </div>

@@ -179,8 +179,8 @@ export default function PromotionManager({ products }: { products: Producto[] })
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-lg font-bold text-white">Gestor de Promociones</h3>
-          <p className="mt-1 text-sm text-slate-400">Solo se pueden asociar productos que ya existen en el menú.</p>
+          <h3 className="text-lg font-bold text-white">Gestor de Promos Fijas</h3>
+          <p className="mt-1 text-sm text-slate-400">Independientes del combo sugerido del carrito. Solo se pueden asociar productos que ya existen en el menú.</p>
         </div>
         <button
           type="button"

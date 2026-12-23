@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
 import { supabase } from '../lib/supabase';
-import type { Categoria, Producto, Promocion, PromocionProducto, TiendaConfig, VarianteProducto } from '../types/delivery';
+import type { Categoria, ComboSugeridoConfig, Producto, Promocion, PromocionProducto, TiendaConfig, VarianteProducto } from '../types/delivery';
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('es-AR', {
@@ -211,6 +211,8 @@ export default function HomeCliente() {
   const [todayArgentina, setTodayArgentina] = useState(getArgentinaDate);
   const [promotions, setPromotions] = useState<Promocion[]>([]);
   const [promotionLoadError, setPromotionLoadError] = useState(false);
+  const [cartComboConfig, setCartComboConfig] = useState<ComboSugeridoConfig | null>(null);
+  const [cartComboLoadError, setCartComboLoadError] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [invitedFriends, setInvitedFriends] = useState(0);
   const [invitePoints, setInvitePoints] = useState(0);
@@ -303,6 +305,19 @@ export default function HomeCliente() {
     ),
     [promotions, todayArgentina]
   );
+  const suggestedCoca = products.find((product) => product.id === cartComboConfig?.coca_producto_id) || null;
+  const suggestedPostre = products.find((product) => product.id === cartComboConfig?.postre_producto_id) || null;
+  const cartComboIsActive = Boolean(
+    cartComboConfig?.activa
+    && cartComboConfig.fecha_inicio <= todayArgentina
+    && cartComboConfig.fecha_fin >= todayArgentina
+    && suggestedCoca
+    && suggestedPostre
+  );
+  const cartHasMilaOrMuzza = cart.some((item) => {
+    const itemText = `${item.nombre} ${item.descripcion || ''}`.toLocaleLowerCase();
+    return itemText.includes('mila') || itemText.includes('muzza') || itemText.includes('muzzarella');
+  });
   const categoryOptions = [{ id: 'all', nombre: 'Todo' }, ...categories.map(({ id, nombre }) => ({ id, nombre }))];
   const productVariants = selectedProduct?.variantes || [];
   const photoVariants = productVariants.filter((variant) => Boolean(variant.foto?.trim()));
@@ -529,6 +544,37 @@ export default function HomeCliente() {
     })));
     setPromotionLoadError(false);
   };
+
+  const loadCartComboConfig = async () => {
+    const { data, error } = await supabase
+      .from('combo_sugerido_config')
+      .select('*')
+      .eq('id', 'cart')
+      .maybeSingle();
+    if (error) throw error;
+    setCartComboConfig(data as ComboSugeridoConfig | null);
+    setCartComboLoadError(false);
+  };
+
+  useEffect(() => {
+    void loadCartComboConfig().catch((error) => {
+      console.error('Error cargando el combo sugerido del carrito:', error);
+      setCartComboLoadError(true);
+    });
+
+    const channel = supabase.channel('public:cart-suggested-combo');
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'combo_sugerido_config', filter: 'id=eq.cart' }, () => {
+      void loadCartComboConfig().catch((error) => {
+        console.error('Error actualizando el combo sugerido del carrito:', error);
+        setCartComboLoadError(true);
+      });
+    });
+    void channel.subscribe();
+
+    return () => {
+      void channel.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     const loadAllData = async () => {
@@ -831,6 +877,42 @@ export default function HomeCliente() {
       }];
     });
     setAddToast((previous) => ({ nombre: promotion.nombre, id: (previous?.id || 0) + 1 }));
+    setCartPulse((previous) => previous + 1);
+  };
+
+  const addCartSuggestedCombo = () => {
+    if (isStoreClosed) {
+      toast.error('El local está cerrado en este momento.');
+      return;
+    }
+
+    const suggestedProducts = [suggestedCoca, suggestedPostre]
+      .filter((product): product is Producto => Boolean(product));
+    if (suggestedProducts.length !== 2) {
+      toast.error('El combo sugerido no tiene productos disponibles.');
+      return;
+    }
+
+    setCart((previous) => suggestedProducts.reduce((nextCart, product) => {
+      const existing = nextCart.find((item) =>
+        item.id === product.id
+        && item.nombre === product.nombre
+        && item.precio === product.precio
+        && !item.esPremio
+        && !item.esPromocion
+      );
+      if (existing) {
+        return nextCart.map((item) => item === existing ? { ...item, cantidad: item.cantidad + 1 } : item);
+      }
+      return [...nextCart, {
+        id: product.id,
+        nombre: product.nombre,
+        descripcion: product.descripcion,
+        precio: product.precio,
+        cantidad: 1,
+      }];
+    }, previous));
+    setAddToast((previous) => ({ nombre: 'Coca + Postre', id: (previous?.id || 0) + 1 }));
     setCartPulse((previous) => previous + 1);
   };
 
@@ -1619,25 +1701,15 @@ export default function HomeCliente() {
                           ))}
                         </div>
 
-                        {activePromotions.length ? (
+                        {cartHasMilaOrMuzza && cartComboLoadError ? (
+                          <p role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">No se pudo cargar la configuración del combo sugerido.</p>
+                        ) : cartComboIsActive && cartHasMilaOrMuzza ? (
                           <section className="space-y-3 rounded-3xl border border-[#d4af37]/25 bg-[#d4af37]/5 p-4">
-                            <div>
-                              <h3 className="text-base font-bold text-[#f2d879]">Completá tu combo</h3>
-                              <p className="mt-1 text-xs text-slate-400">Sumá una promo vigente a tu pedido.</p>
-                            </div>
-                            <div className="space-y-2">
-                              {activePromotions.map((promotion) => (
-                                <div key={promotion.id} className="flex items-center justify-between gap-3 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3">
-                                  <div className="min-w-0">
-                                    <p className="truncate text-sm font-semibold text-white">{promotion.nombre}</p>
-                                    <p className="text-xs text-[#f2d879]">{formatCurrency(Number(promotion.precio_promocional))}</p>
-                                  </div>
-                                  <button type="button" onClick={() => addPromotionToCart(promotion)} disabled={isStoreClosed} className="min-h-10 shrink-0 rounded-full bg-[#d4af37] px-4 text-xs font-bold text-slate-950 disabled:opacity-60">
-                                    Agregar al pedido
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
+                            <h3 className="text-base font-bold text-[#f2d879]">¿Completás tu combo? Agregá 1 Coca + 1 Postre</h3>
+                            <p className="text-sm text-slate-300">{suggestedCoca?.nombre} + {suggestedPostre?.nombre}</p>
+                            <button type="button" onClick={addCartSuggestedCombo} disabled={isStoreClosed} className="min-h-11 w-full rounded-full bg-[#d4af37] px-4 text-sm font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-60">
+                              Agregar 1 Coca + 1 Postre al pedido
+                            </button>
                           </section>
                         ) : null}
 
