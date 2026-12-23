@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
 import { supabase } from '../lib/supabase';
-import type { Categoria, ComboSugeridoConfig, Producto, Promocion, PromocionProducto, TiendaConfig, VarianteProducto } from '../types/delivery';
+import type { Categoria, ComboSugerido, JuegosPromocionesConfig, Producto, Promocion, PromocionProducto, TiendaConfig, VarianteProducto } from '../types/delivery';
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('es-AR', {
@@ -86,6 +86,70 @@ const getStoredCheckoutCustomerData = (): CheckoutCustomerData => {
   } catch (error) {
     console.error('Error al parsear datos de localStorage', error);
     return { nombre: '', telefono: '', direccion: '', notas: '', entre_calles: '' };
+  }
+};
+
+const getStoredReferralCode = () => {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem('codigo_invitacion_referido') || '';
+  } catch (error) {
+    console.error('No se pudo leer el código de invitación guardado:', error);
+    return '';
+  }
+};
+
+const storeReferralCode = (code: string) => {
+  try {
+    window.localStorage.setItem('codigo_invitacion_referido', code);
+  } catch (error) {
+    console.error('No se pudo guardar el código de invitación:', error);
+  }
+};
+
+const clearStoredReferralCode = () => {
+  try {
+    window.localStorage.removeItem('codigo_invitacion_referido');
+  } catch (error) {
+    console.error('No se pudo quitar el código de invitación guardado:', error);
+  }
+};
+
+const storeCustomerInviteCode = (phone: string, code: string) => {
+  try {
+    window.localStorage.setItem(`codigo_invitacion_cliente_${phone}`, code);
+  } catch (error) {
+    console.error('No se pudo guardar el código propio de invitación:', error);
+  }
+};
+
+const pendingReferralStorageKey = (phone: string) => `invitacion_pendiente_${phone}`;
+
+const getPendingReferral = (phone: string): { code: string; orderId: string } | null => {
+  try {
+    const saved = window.localStorage.getItem(pendingReferralStorageKey(phone));
+    if (!saved) return null;
+    const parsed = JSON.parse(saved) as { code?: string; orderId?: string };
+    return parsed.code && parsed.orderId ? { code: parsed.code, orderId: parsed.orderId } : null;
+  } catch (error) {
+    console.error('No se pudo leer la invitación pendiente:', error);
+    return null;
+  }
+};
+
+const storePendingReferral = (phone: string, code: string, orderId: string) => {
+  try {
+    window.localStorage.setItem(pendingReferralStorageKey(phone), JSON.stringify({ code, orderId }));
+  } catch (error) {
+    console.error('No se pudo guardar la invitación pendiente:', error);
+  }
+};
+
+const clearPendingReferral = (phone: string) => {
+  try {
+    window.localStorage.removeItem(pendingReferralStorageKey(phone));
+  } catch (error) {
+    console.error('No se pudo quitar la invitación pendiente:', error);
   }
 };
 
@@ -202,8 +266,11 @@ function ProductCardImageCarousel({
 
 export default function HomeCliente() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const referralCodeFromUrl = searchParams.get('ref')?.trim().toUpperCase() || null;
+  const [savedReferralCode, setSavedReferralCode] = useState(getStoredReferralCode);
+  const [referralCodeConsumed, setReferralCodeConsumed] = useState(false);
+  const referralCodeForCheckout = referralCodeConsumed ? '' : referralCodeFromUrl || savedReferralCode;
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [activeStoreSection, setActiveStoreSection] = useState<'menu' | 'juegos'>('menu');
@@ -211,13 +278,16 @@ export default function HomeCliente() {
   const [todayArgentina, setTodayArgentina] = useState(getArgentinaDate);
   const [promotions, setPromotions] = useState<Promocion[]>([]);
   const [promotionLoadError, setPromotionLoadError] = useState(false);
-  const [cartComboConfig, setCartComboConfig] = useState<ComboSugeridoConfig | null>(null);
+  const [cartComboConfig, setCartComboConfig] = useState<ComboSugerido | null>(null);
   const [cartComboLoadError, setCartComboLoadError] = useState(false);
+  const [juegosConfig, setJuegosConfig] = useState<JuegosPromocionesConfig | null>(null);
+  const [juegosConfigLoadError, setJuegosConfigLoadError] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [invitedFriends, setInvitedFriends] = useState(0);
   const [invitePoints, setInvitePoints] = useState(0);
   const [loadingInvite, setLoadingInvite] = useState(false);
   const [inviteStatsPhone, setInviteStatsPhone] = useState('');
+  const [pointsLoadError, setPointsLoadError] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const initialCheckoutData = getStoredCheckoutCustomerData();
   const [cliente, setCliente] = useState(initialCheckoutData.nombre);
@@ -305,8 +375,9 @@ export default function HomeCliente() {
     ),
     [promotions, todayArgentina]
   );
-  const suggestedCoca = products.find((product) => product.id === cartComboConfig?.coca_producto_id) || null;
-  const suggestedPostre = products.find((product) => product.id === cartComboConfig?.postre_producto_id) || null;
+  const suggestedComboProductIds = new Set((cartComboConfig?.productos || []).map((item) => item.producto_id));
+  const suggestedCoca = products.find((product) => suggestedComboProductIds.has(product.id) && product.nombre.toLocaleLowerCase().includes('coca')) || null;
+  const suggestedPostre = products.find((product) => suggestedComboProductIds.has(product.id) && /postre|flan|helado|bud[ií]n|torta|brownie|mousse|chocotorta|tiramis[uú]/i.test(product.nombre)) || null;
   const cartComboIsActive = Boolean(
     cartComboConfig?.activa
     && cartComboConfig.fecha_inicio <= todayArgentina
@@ -314,6 +385,26 @@ export default function HomeCliente() {
     && suggestedCoca
     && suggestedPostre
   );
+  const gameSectionName = juegosConfig?.seccion_nombre || 'Juegos y Promociones';
+  const gameTabs = useMemo(() => [
+    { id: 'puntos' as const, label: 'Mis Puntos', icon: Gift, visible: juegosConfig?.pestana_puntos_activa ?? true },
+    { id: 'promos' as const, label: 'Promos y Combos', icon: TicketPercent, visible: juegosConfig?.pestana_promos_activa ?? true },
+    { id: 'amigo' as const, label: 'Invitá a un amigo', icon: Users, visible: juegosConfig?.pestana_invitados_activa ?? true },
+  ].filter((tab) => tab.visible), [
+    juegosConfig?.pestana_puntos_activa,
+    juegosConfig?.pestana_promos_activa,
+    juegosConfig?.pestana_invitados_activa,
+  ]);
+
+  useEffect(() => {
+    if (!gameTabs.length) {
+      if (activeStoreSection === 'juegos') setActiveStoreSection('menu');
+      return;
+    }
+    if (!gameTabs.some((tab) => tab.id === activeGameTab)) {
+      setActiveGameTab(gameTabs[0].id);
+    }
+  }, [activeGameTab, activeStoreSection, gameTabs]);
   const cartHasMilaOrMuzza = cart.some((item) => {
     const itemText = `${item.nombre} ${item.descripcion || ''}`.toLocaleLowerCase();
     return itemText.includes('mila') || itemText.includes('muzza') || itemText.includes('muzzarella');
@@ -329,6 +420,13 @@ export default function HomeCliente() {
     products.forEach((product) => slides.push(...getProductImageSlides(product)));
     return slides.filter((image, index) => slides.findIndex((candidate) => candidate.url === image.url) === index);
   }, [config?.portada_url, products]);
+
+  useEffect(() => {
+    if (!referralCodeFromUrl) return;
+    setReferralCodeConsumed(false);
+    setSavedReferralCode(referralCodeFromUrl);
+    storeReferralCode(referralCodeFromUrl);
+  }, [referralCodeFromUrl]);
 
   useEffect(() => {
     document.title = config?.nombre ? `${config.nombre} | Tienda` : 'Lo de Fiore | Tienda';
@@ -492,30 +590,28 @@ export default function HomeCliente() {
     setCart((prev) => prev.filter((item) => !item.esPremio));
     if (!phone) {
       setMisPuntos(0);
+      setPointsLoadError(false);
       setPremioAgregado(false);
       return;
     }
 
-    let telefonoBusqueda = telefono.trim().replace(/\D/g, '');
-    if (telefonoBusqueda.length === 10 && !telefonoBusqueda.startsWith('54')) {
-      telefonoBusqueda = '549' + telefonoBusqueda;
-    }
+    const telefonoBusqueda = limpiarTelefono(telefono);
 
     let isCurrent = true;
     const loadCustomerPoints = async () => {
       const { data, error } = await supabase
-        .from('puntos_clientes')
+        .from('historial_puntos')
         .select('puntos')
-        .eq('telefono', telefonoBusqueda)
-        .maybeSingle();
+        .eq('telefono_cliente', telefonoBusqueda);
 
       if (!isCurrent) return;
       if (error) {
         console.error('Error leyendo puntos del cliente:', error);
-        setMisPuntos(0);
+        setPointsLoadError(true);
         return;
       }
-      setMisPuntos(data ? Number(data.puntos || 0) : 0);
+      setMisPuntos((data || []).reduce((total, entry) => total + Number(entry.puntos || 0), 0));
+      setPointsLoadError(false);
     };
 
     void loadCustomerPoints();
@@ -531,28 +627,42 @@ export default function HomeCliente() {
 
   const loadPromotions = async () => {
     const [{ data: promotionRows, error: promotionError }, { data: productRows, error: productError }] = await Promise.all([
-      supabase.from('promociones').select('*').eq('activa', true),
-      supabase.from('promocion_productos').select('promocion_id,producto_id,cantidad'),
+      supabase.from('promos_fijas').select('*').eq('activa', true),
+      supabase.from('promos_fijas_productos').select('promo_id,producto_id,cantidad'),
     ]);
     if (promotionError) throw promotionError;
     if (productError) throw productError;
 
-    const rows = (productRows || []) as Array<PromocionProducto & { promocion_id: string }>;
+    const rows = (productRows || []) as Array<PromocionProducto & { promo_id: number }>;
     setPromotions(((promotionRows || []) as Promocion[]).map((promotion) => ({
       ...promotion,
-      productos: rows.filter((row) => row.promocion_id === promotion.id),
+      productos: rows.filter((row) => row.promo_id === promotion.id),
     })));
     setPromotionLoadError(false);
   };
 
   const loadCartComboConfig = async () => {
-    const { data, error } = await supabase
-      .from('combo_sugerido_config')
-      .select('*')
-      .eq('id', 'cart')
-      .maybeSingle();
-    if (error) throw error;
-    setCartComboConfig(data as ComboSugeridoConfig | null);
+    const [{ data: comboRows, error: comboError }, { data: productRows, error: productError }] = await Promise.all([
+      supabase.from('combos_sugeridos').select('*').eq('producto_disparador', 'Mila,Muzza').eq('activa', true).order('fecha_creacion', { ascending: false }),
+      supabase.from('combos_sugeridos_productos').select('combo_id,producto_id,cantidad'),
+    ]);
+    if (comboError) throw comboError;
+    if (productError) throw productError;
+
+    const currentDate = getArgentinaDate();
+    const combos = (comboRows || []) as ComboSugerido[];
+    const combo = combos.find((item) => item.fecha_inicio <= currentDate && item.fecha_fin >= currentDate);
+    if (!combo) {
+      setCartComboConfig(null);
+      setCartComboLoadError(false);
+      return;
+    }
+
+    const linkedProducts = (productRows || []) as Array<{ combo_id: number; producto_id: string; cantidad: number }>;
+    setCartComboConfig({
+      ...combo,
+      productos: linkedProducts.filter((item) => item.combo_id === combo.id),
+    });
     setCartComboLoadError(false);
   };
 
@@ -563,10 +673,48 @@ export default function HomeCliente() {
     });
 
     const channel = supabase.channel('public:cart-suggested-combo');
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'combo_sugerido_config', filter: 'id=eq.cart' }, () => {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'combos_sugeridos' }, () => {
       void loadCartComboConfig().catch((error) => {
         console.error('Error actualizando el combo sugerido del carrito:', error);
         setCartComboLoadError(true);
+      });
+    });
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'combos_sugeridos_productos' }, () => {
+      void loadCartComboConfig().catch((error) => {
+        console.error('Error actualizando los productos del combo sugerido:', error);
+        setCartComboLoadError(true);
+      });
+    });
+    void channel.subscribe();
+
+    return () => {
+      void channel.unsubscribe();
+    };
+  }, [todayArgentina]);
+
+  const loadJuegosConfig = async () => {
+    const { data, error } = await supabase
+      .from('juegos_promociones_config')
+      .select('*')
+      .order('id', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    setJuegosConfig(data as JuegosPromocionesConfig | null);
+    setJuegosConfigLoadError(false);
+  };
+
+  useEffect(() => {
+    void loadJuegosConfig().catch((error) => {
+      console.error('Error cargando la configuración de Juegos y Promociones:', error);
+      setJuegosConfigLoadError(true);
+    });
+
+    const channel = supabase.channel('public:juegos-promociones-config');
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'juegos_promociones_config' }, () => {
+      void loadJuegosConfig().catch((error) => {
+        console.error('Error actualizando la configuración de Juegos y Promociones:', error);
+        setJuegosConfigLoadError(true);
       });
     });
     void channel.subscribe();
@@ -617,13 +765,13 @@ export default function HomeCliente() {
         if (result.data) setProducts((result.data as Producto[]).filter((item) => item.disponible));
       });
     });
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'promociones' }, () => {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'promos_fijas' }, () => {
       void loadPromotions().catch((error) => {
         console.error('Error actualizando promociones:', error);
         setPromotionLoadError(true);
       });
     });
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'promocion_productos' }, () => {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'promos_fijas_productos' }, () => {
       void loadPromotions().catch((error) => {
         console.error('Error actualizando productos de promociones:', error);
         setPromotionLoadError(true);
@@ -641,12 +789,28 @@ export default function HomeCliente() {
     const telefonoActual = telefono.trim() ? limpiarTelefono(telefono) : '';
     if (!telefonoActual) return;
 
-    const channel = supabase.channel('public:all-puntos-clientes');
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'puntos_clientes', filter: `telefono=eq.${telefonoActual}` }, (payload) => {
-      const puntosActualizados = (payload.new as { puntos?: unknown } | null)?.puntos;
-      if (puntosActualizados !== undefined) {
-        setMisPuntos(Number(puntosActualizados));
+    const channel = supabase.channel('public:historial-puntos');
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'historial_puntos', filter: `telefono_cliente=eq.${telefonoActual}` }, async () => {
+      const { data, error } = await supabase.from('historial_puntos').select('puntos').eq('telefono_cliente', telefonoActual);
+      if (error) {
+        console.error('Error actualizando los puntos del cliente:', error);
+        setPointsLoadError(true);
+        return;
       }
+      setMisPuntos((data || []).reduce((total, entry) => total + Number(entry.puntos || 0), 0));
+      setPointsLoadError(false);
+    });
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'invitaciones', filter: `telefono_invitador=eq.${telefonoActual}` }, async () => {
+      const { data, error } = await supabase.rpc('get_invite_stats', {
+        p_telefono_invitador: telefonoActual,
+      });
+      if (error) {
+        console.error('Error actualizando las estadísticas de invitaciones:', error);
+        return;
+      }
+      const stats = Array.isArray(data) ? data[0] : data;
+      setInvitedFriends(Number(stats?.amigos_invitados || 0));
+      setInvitePoints(Number(stats?.puntos_ganados || 0));
     });
     void channel.subscribe();
 
@@ -861,17 +1025,18 @@ export default function HomeCliente() {
     }
 
     setCart((previous) => {
-      const existing = previous.find((item) => item.id === promotion.id && item.esPromocion);
+      const promotionCartId = String(promotion.id);
+      const existing = previous.find((item) => item.id === promotionCartId && item.esPromocion);
       if (existing) {
-        return previous.map((item) => item.id === promotion.id && item.esPromocion
+        return previous.map((item) => item.id === promotionCartId && item.esPromocion
           ? { ...item, cantidad: item.cantidad + 1 }
           : item);
       }
       return [...previous, {
-        id: promotion.id,
+        id: promotionCartId,
         nombre: promotion.nombre,
         descripcion: promotion.descripcion,
-        precio: Number(promotion.precio_promocional),
+        precio: Number(promotion.precio),
         cantidad: 1,
         esPromocion: true,
       }];
@@ -919,21 +1084,22 @@ export default function HomeCliente() {
   const loadInviteDetails = async () => {
     const phone = telefono.trim() ? limpiarTelefono(telefono) : '';
     if (phone.length < 8) {
-      toast.error('Ingresá tu teléfono para crear tu código de invitación.');
+      toast.error('Ingresá un teléfono válido para consultar tus invitaciones.');
       return;
     }
 
     setLoadingInvite(true);
     try {
       const { data: codeData, error: codeError } = await supabase.rpc('get_or_create_invite_code', {
-        p_cliente_telefono: phone,
+        p_telefono_invitador: phone,
+        p_nombre: cliente.trim(),
       });
       if (codeError) throw codeError;
       const code = String(codeData || '');
       if (!code) throw new Error('No se recibió un código de invitación.');
 
       const { data: statsData, error: statsError } = await supabase.rpc('get_invite_stats', {
-        p_cliente_telefono: phone,
+        p_telefono_invitador: phone,
       });
       if (statsError) throw statsError;
       const stats = Array.isArray(statsData) ? statsData[0] : statsData;
@@ -941,9 +1107,10 @@ export default function HomeCliente() {
       setInvitedFriends(Number(stats?.amigos_invitados || 0));
       setInvitePoints(Number(stats?.puntos_ganados || 0));
       setInviteStatsPhone(phone);
+      storeCustomerInviteCode(phone, code);
     } catch (error) {
       console.error('Error cargando código y estadísticas de invitación:', error);
-      toast.error('No se pudo cargar tu código. Intentá nuevamente.');
+      toast.error(error instanceof Error ? error.message : 'No se pudo cargar tu código. Intentá nuevamente.');
     } finally {
       setLoadingInvite(false);
     }
@@ -973,19 +1140,14 @@ export default function HomeCliente() {
 
     setCargandoCanje(true);
     try {
-      const puntosActualizados = misPuntos - puntosRequeridos;
-      const { data, error } = await supabase
-        .from('puntos_clientes')
-        .update({ puntos: puntosActualizados })
-        .eq('telefono', clienteTelefono)
-        .select('puntos')
-        .maybeSingle();
-
+      const { data, error } = await supabase.rpc('redeem_customer_points', {
+        p_telefono_cliente: clienteTelefono,
+        p_puntos: puntosRequeridos,
+      });
       if (error) throw error;
-      if (!data) throw new Error('No se encontró el saldo del cliente.');
 
       setCart((prev) => [...prev, { id: productoPremio.id, nombre: productoPremio.nombre, descripcion: productoPremio.descripcion, precio: 0, cantidad: 1, esPremio: true }]);
-      setMisPuntos(Number(data.puntos));
+      setMisPuntos(Number(data));
       setPremioAgregado(true);
       toast.success(`Premio agregado: ${productoPremio.nombre} 🎁`);
     } catch (error) {
@@ -1046,7 +1208,6 @@ export default function HomeCliente() {
     paymentMethod: PaymentMethod;
     cashAmount: string;
     whatsappNumber: string;
-    codigo_referido: string | null;
   }) => {
     const nombreCliente = params.cliente.trim() || 'Cliente General';
     const telefonoIngresado = params.telefono.trim();
@@ -1065,7 +1226,6 @@ export default function HomeCliente() {
         cliente: nombreCliente,
         cliente_nombre: nombreCliente,
         cliente_telefono: telefonoCliente,
-        codigo_referido: params.codigo_referido,
         cliente_direccion: direccionCliente,
         entre_calles: params.entre_calles || null,
         items: params.cart.map((item) => ({
@@ -1148,20 +1308,71 @@ export default function HomeCliente() {
         paymentMethod,
         cashAmount,
         whatsappNumber: num,
-        codigo_referido: referralCodeFromUrl,
       });
 
       try {
         const created = await pedidosService.createPedido(pedidoData);
-        toast.success(`Pedido guardado #${created.id?.slice(0, 8) || 'OK'}`);
         const pedidoId = created.id;
         if (!pedidoId) {
           throw new Error('El pedido se guardó sin un ID válido.');
         }
+        toast.success(`Pedido guardado #${created.id?.slice(0, 8) || 'OK'}`);
         setCart([]);
         setPremioAgregado(false);
         setIsCartOpen(false);
         window.open(buildWaUrl(pedidoId), '_blank');
+
+        const customerPhone = limpiarTelefono(telefono);
+        const pendingReferral = getPendingReferral(customerPhone);
+        const referralCodeToProcess = pendingReferral?.code || referralCodeForCheckout;
+        const referralOrderId = pendingReferral?.orderId || pedidoId;
+        if (referralCodeToProcess) {
+          if (!pendingReferral) {
+            storePendingReferral(customerPhone, referralCodeToProcess, referralOrderId);
+          }
+          try {
+            const { error: referralError } = await supabase.rpc('process_invitation_first_order', {
+              p_codigo_invitador: referralCodeToProcess,
+              p_telefono_invitado: customerPhone,
+              p_pedido_id: referralOrderId,
+            });
+            if (referralError) throw referralError;
+            clearPendingReferral(customerPhone);
+            setSavedReferralCode('');
+            setReferralCodeConsumed(true);
+            clearStoredReferralCode();
+            if (searchParams.has('ref')) {
+              const nextParams = new URLSearchParams(searchParams);
+              nextParams.delete('ref');
+              setSearchParams(nextParams, { replace: true });
+            }
+          } catch (referralError) {
+            console.error('Error procesando la invitación después del primer pedido:', referralError);
+            toast.error('El pedido se guardó, pero no se pudo registrar la invitación. Conservamos el código para reintentar.');
+          }
+        }
+
+        try {
+          const { data: codeData, error: codeError } = await supabase.rpc('get_or_create_invite_code', {
+            p_telefono_invitador: customerPhone,
+            p_nombre: cliente.trim(),
+          });
+          if (codeError) throw codeError;
+          const ownInviteCode = String(codeData || '');
+          if (!ownInviteCode) throw new Error('No se recibió el código de invitación.');
+          setInviteCode(ownInviteCode);
+          setInviteStatsPhone(customerPhone);
+          storeCustomerInviteCode(customerPhone, ownInviteCode);
+          const { data: statsData, error: statsError } = await supabase.rpc('get_invite_stats', {
+            p_telefono_invitador: customerPhone,
+          });
+          if (statsError) throw statsError;
+          const stats = Array.isArray(statsData) ? statsData[0] : statsData;
+          setInvitedFriends(Number(stats?.amigos_invitados || 0));
+          setInvitePoints(Number(stats?.puntos_ganados || 0));
+        } catch (inviteError) {
+          console.error('Error creando el código de invitación después del pedido:', inviteError);
+        }
       } catch (insertError) {
         console.error('Excepción al guardar el pedido en Supabase:', insertError);
         toast.error('No se pudo guardar el pedido. Intenta nuevamente.');
@@ -1234,9 +1445,11 @@ export default function HomeCliente() {
                     <button type="button" onClick={() => setActiveStoreSection('menu')} aria-current={activeStoreSection === 'menu' ? 'page' : undefined} className={`min-h-11 rounded-full px-3 text-sm font-bold transition ${activeStoreSection === 'menu' ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
                       Menú
                     </button>
-                    <button type="button" onClick={() => setActiveStoreSection('juegos')} aria-current={activeStoreSection === 'juegos' ? 'page' : undefined} className={`min-h-11 rounded-full px-3 text-sm font-bold transition ${activeStoreSection === 'juegos' ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
-                      Juegos y Promociones
-                    </button>
+                    {gameTabs.length ? (
+                      <button type="button" onClick={() => setActiveStoreSection('juegos')} aria-current={activeStoreSection === 'juegos' ? 'page' : undefined} className={`min-h-11 rounded-full px-3 text-sm font-bold transition ${activeStoreSection === 'juegos' ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                        {gameSectionName}
+                      </button>
+                    ) : null}
                   </nav>
                   {activeStoreSection === 'menu' ? (
                     <>
@@ -1276,12 +1489,8 @@ export default function HomeCliente() {
                   </div>
                     </>
                   ) : (
-                    <nav aria-label="Juegos y Promociones" className="flex gap-2 overflow-x-auto px-3 py-2 sm:px-5">
-                      {[
-                        { id: 'puntos' as const, label: 'Mis Puntos', icon: Gift },
-                        { id: 'promos' as const, label: 'Promos y Combos', icon: TicketPercent },
-                        { id: 'amigo' as const, label: 'Invitá a un amigo', icon: Users },
-                      ].map(({ id, label, icon: Icon }) => (
+                    <nav aria-label={gameSectionName} className="flex gap-2 overflow-x-auto px-3 py-2 sm:px-5">
+                      {gameTabs.map(({ id, label, icon: Icon }) => (
                         <button key={id} type="button" onClick={() => setActiveGameTab(id)} aria-current={activeGameTab === id ? 'page' : undefined} className={`inline-flex min-h-10 flex-none items-center gap-2 rounded-full px-4 text-sm font-semibold transition ${activeGameTab === id ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
                           <Icon className="h-4 w-4" />{label}
                         </button>
@@ -1355,6 +1564,9 @@ export default function HomeCliente() {
                   </AnimatePresence>
                 ) : (
                   <div className="mx-auto min-h-[50vh] w-full max-w-3xl px-4 py-5">
+                    {juegosConfigLoadError ? (
+                      <p role="alert" className="mb-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">No se pudo cargar la configuración de Juegos y Promociones.</p>
+                    ) : null}
                     {activeGameTab === 'puntos' ? (
                       <section className="space-y-4 rounded-3xl border border-[#d4af37]/25 bg-slate-900/80 p-5 text-center shadow-xl shadow-black/20">
                         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#d4af37]/15 text-[#f2d879]">
@@ -1369,6 +1581,7 @@ export default function HomeCliente() {
                               : 'Sumá puntos con tus pedidos y consultá tu saldo desde tu teléfono.'}
                           </p>
                         </div>
+                        {pointsLoadError ? <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">No se pudo consultar el historial de puntos. Revisá tu conexión e intentá nuevamente.</p> : null}
                         {juegoDePuntosActivo ? (
                           <div className="space-y-2 text-left">
                             <div className="flex justify-between text-xs font-semibold text-slate-300">
@@ -1413,7 +1626,7 @@ export default function HomeCliente() {
                                 <p className="mt-2 text-xs text-slate-500">Vigente hasta el {promotion.fecha_fin}</p>
                               </div>
                               <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-                                <p className="text-xl font-extrabold text-[#f2d879]">{formatCurrency(Number(promotion.precio_promocional))}</p>
+                                <p className="text-xl font-extrabold text-[#f2d879]">{formatCurrency(Number(promotion.precio))}</p>
                                 <button type="button" onClick={() => addPromotionToCart(promotion)} disabled={isStoreClosed} className="min-h-11 rounded-full bg-[#d4af37] px-5 text-sm font-bold text-slate-950 transition hover:bg-[#e2c76f] disabled:cursor-not-allowed disabled:opacity-60">
                                   Agregar al pedido
                                 </button>
@@ -1440,7 +1653,7 @@ export default function HomeCliente() {
                         </label>
                         {!inviteCode || inviteStatsPhone !== limpiarTelefono(telefono) ? (
                           <button type="button" onClick={() => void loadInviteDetails()} disabled={loadingInvite} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#d4af37] px-5 text-sm font-bold text-slate-950 disabled:opacity-60">
-                            {loadingInvite ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-950/30 border-t-slate-950" />Generando código...</> : 'Generar mi código'}
+                            {loadingInvite ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-950/30 border-t-slate-950" />Consultando...</> : 'Ver mi código'}
                           </button>
                         ) : (
                           <>
@@ -1466,7 +1679,7 @@ export default function HomeCliente() {
                             </button>
                           </>
                         )}
-                        {referralCodeFromUrl ? <p className="text-center text-xs text-emerald-300">Tu primer pedido se vinculará al código de invitación {referralCodeFromUrl}.</p> : null}
+                        {referralCodeForCheckout ? <p className="text-center text-xs text-emerald-300">Tu primer pedido se vinculará al código de invitación {referralCodeForCheckout}.</p> : null}
                       </section>
                     ) : null}
                   </div>

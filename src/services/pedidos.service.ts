@@ -62,7 +62,6 @@ const PEDIDO_DB_COLUMNS = new Set([
   'id',
   'cliente_nombre',
   'cliente_telefono',
-  'codigo_referido',
   'cliente_direccion',
   'entre_calles',
   'items',

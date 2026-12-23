@@ -24,29 +24,50 @@ export interface TiendaConfig {
 }
 
 export interface PromocionProducto {
+  id?: number;
+  promo_id?: number;
   producto_id: string;
   cantidad: number;
   producto?: Pick<Producto, 'id' | 'nombre'> | null;
 }
 
 export interface Promocion {
-  id: string;
+  id: number;
   nombre: string;
   descripcion: string;
-  precio_promocional: number;
+  precio: number;
   fecha_inicio: string;
   fecha_fin: string;
   activa: boolean;
   productos?: PromocionProducto[];
 }
 
-export interface ComboSugeridoConfig {
-  id: string;
+export interface ComboSugeridoProducto {
+  id?: number;
+  combo_id?: number;
+  producto_id: string;
+  cantidad: number;
+}
+
+export interface ComboSugerido {
+  id: number;
+  nombre: string;
+  descripcion: string;
+  precio: number;
+  producto_disparador: string;
   activa: boolean;
   fecha_inicio: string;
   fecha_fin: string;
-  coca_producto_id: string | null;
-  postre_producto_id: string | null;
+  productos?: ComboSugeridoProducto[];
+}
+
+export interface JuegosPromocionesConfig {
+  id: number;
+  seccion_nombre: string;
+  pestana_puntos_activa: boolean;
+  pestana_promos_activa: boolean;
+  pestana_invitados_activa: boolean;
+  fecha_actualizacion?: string | null;
 }
 
 export interface Categoria {
@@ -93,7 +114,6 @@ export interface Pedido {
   id: string;
   cliente_nombre: string;
   cliente_telefono: string;
-  codigo_referido?: string | null;
   cliente_direccion: string;
   items: Array<{
     nombre: string;

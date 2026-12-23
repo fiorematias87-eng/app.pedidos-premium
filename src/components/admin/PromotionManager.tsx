@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import type { Promocion, PromocionProducto, Producto } from '../../types/delivery';
 
-type PromotionDraft = Omit<Promocion, 'id'> & { id?: string };
+type PromotionDraft = Omit<Promocion, 'id'> & { id?: number };
 
 const todayDate = () => {
   const date = new Date();
@@ -17,7 +17,7 @@ const todayDate = () => {
 const emptyDraft = (): PromotionDraft => ({
   nombre: '',
   descripcion: '',
-  precio_promocional: 0,
+  precio: 0,
   fecha_inicio: todayDate(),
   fecha_fin: todayDate(),
   activa: false,
@@ -35,16 +35,16 @@ export default function PromotionManager({ products }: { products: Producto[] })
     setLoading(true);
     try {
       const [{ data: promotionRows, error: promotionError }, { data: productRows, error: productError }] = await Promise.all([
-        supabase.from('promociones').select('*').order('created_at', { ascending: false }),
-        supabase.from('promocion_productos').select('promocion_id,producto_id,cantidad'),
+        supabase.from('promos_fijas').select('*').order('fecha_creacion', { ascending: false }),
+        supabase.from('promos_fijas_productos').select('promo_id,producto_id,cantidad'),
       ]);
       if (promotionError) throw promotionError;
       if (productError) throw productError;
 
-      const rows = (productRows || []) as Array<PromocionProducto & { promocion_id: string }>;
+      const rows = (productRows || []) as Array<PromocionProducto & { promo_id: number }>;
       setPromotions(((promotionRows || []) as Promocion[]).map((promotion) => ({
         ...promotion,
-        productos: rows.filter((row) => row.promocion_id === promotion.id),
+        productos: rows.filter((row) => row.promo_id === promotion.id),
       })));
     } catch (error) {
       console.error('Error cargando promociones:', error);
@@ -100,28 +100,27 @@ export default function PromotionManager({ products }: { products: Producto[] })
       const values = {
         nombre: draft.nombre.trim(),
         descripcion: draft.descripcion.trim(),
-        precio_promocional: Math.max(0, Number(draft.precio_promocional) || 0),
+        precio: Math.max(0, Number(draft.precio) || 0),
         fecha_inicio: draft.fecha_inicio,
         fecha_fin: draft.fecha_fin,
         activa: Boolean(draft.activa),
-        updated_at: new Date().toISOString(),
       };
 
       let promotionId = draft.id;
       if (promotionId) {
-        const { error } = await supabase.from('promociones').update(values).eq('id', promotionId);
+        const { error } = await supabase.from('promos_fijas').update(values).eq('id', promotionId);
         if (error) throw error;
       } else {
-        const { data, error } = await supabase.from('promociones').insert(values).select('id').single();
+        const { data, error } = await supabase.from('promos_fijas').insert(values).select('id').single();
         if (error) throw error;
         promotionId = data.id;
       }
 
-      const { error: deleteError } = await supabase.from('promocion_productos').delete().eq('promocion_id', promotionId);
+      const { error: deleteError } = await supabase.from('promos_fijas_productos').delete().eq('promo_id', promotionId);
       if (deleteError) throw deleteError;
-      const { error: insertError } = await supabase.from('promocion_productos').insert(
+      const { error: insertError } = await supabase.from('promos_fijas_productos').insert(
         (draft.productos || []).map((item) => ({
-          promocion_id: promotionId,
+          promo_id: Number(promotionId),
           producto_id: item.producto_id,
           cantidad: Math.max(1, Math.floor(Number(item.cantidad) || 1)),
         }))
@@ -143,8 +142,8 @@ export default function PromotionManager({ products }: { products: Producto[] })
   const togglePromotion = async (promotion: Promocion) => {
     try {
       const { error } = await supabase
-        .from('promociones')
-        .update({ activa: !promotion.activa, updated_at: new Date().toISOString() })
+        .from('promos_fijas')
+        .update({ activa: !promotion.activa })
         .eq('id', promotion.id);
       if (error) throw error;
       setPromotions((current) => current.map((item) => item.id === promotion.id ? { ...item, activa: !item.activa } : item));
@@ -157,7 +156,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
   const deletePromotion = async (promotion: Promocion) => {
     if (!window.confirm(`¿Eliminar ${promotion.nombre}?`)) return;
     try {
-      const { error } = await supabase.from('promociones').delete().eq('id', promotion.id);
+      const { error } = await supabase.from('promos_fijas').delete().eq('id', promotion.id);
       if (error) throw error;
       setPromotions((current) => current.filter((item) => item.id !== promotion.id));
       toast.success('Promoción eliminada.');
@@ -206,7 +205,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Precio Promocional</span>
-              <input required type="number" min="0" step="1" value={draft.precio_promocional} onChange={(event) => setDraft({ ...draft, precio_promocional: Number(event.target.value) })} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
+              <input required type="number" min="0" step="1" value={draft.precio} onChange={(event) => setDraft({ ...draft, precio: Number(event.target.value) })} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Fecha de Inicio</span>
@@ -270,7 +269,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
             <article key={promotion.id} className="flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-900/80 p-4 sm:flex-row sm:items-center sm:justify-between">
               <button type="button" onClick={() => editPromotion(promotion)} className="min-w-0 flex-1 text-left">
                 <span className="font-bold text-white">{promotion.nombre}</span>
-                <span className="ml-2 font-semibold text-amber-300">{new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(promotion.precio_promocional))}</span>
+                <span className="ml-2 font-semibold text-amber-300">{new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(promotion.precio))}</span>
                 <span className="mt-1 block text-sm text-slate-400">{promotion.descripcion || 'Sin detalle'}</span>
                 <span className="mt-1 block text-xs text-slate-500">{promotion.fecha_inicio} al {promotion.fecha_fin} · {promotion.productos?.length || 0} productos vinculados</span>
               </button>

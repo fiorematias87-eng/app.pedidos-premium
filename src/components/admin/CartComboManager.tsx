@@ -3,24 +3,36 @@ import type { FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
-import type { ComboSugeridoConfig, Producto } from '../../types/delivery';
+import type { ComboSugerido, Producto } from '../../types/delivery';
+
+const COMBO_TRIGGER = 'Mila,Muzza';
+const COMBO_NAME = 'Combo sugerido Mila/Muzza';
 
 const todayDate = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
 
-const emptyConfig = (): ComboSugeridoConfig => ({
-  id: 'cart',
+type ComboDraft = {
+  id: number | null;
+  activa: boolean;
+  fecha_inicio: string;
+  fecha_fin: string;
+  coca_producto_id: string;
+  postre_producto_id: string;
+};
+
+const emptyDraft = (): ComboDraft => ({
+  id: null,
   activa: false,
   fecha_inicio: todayDate(),
   fecha_fin: todayDate(),
-  coca_producto_id: null,
-  postre_producto_id: null,
+  coca_producto_id: '',
+  postre_producto_id: '',
 });
 
 export default function CartComboManager({ products }: { products: Producto[] }) {
-  const [config, setConfig] = useState<ComboSugeridoConfig>(emptyConfig);
+  const [draft, setDraft] = useState<ComboDraft>(emptyDraft);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -36,18 +48,42 @@ export default function CartComboManager({ products }: { products: Producto[] })
   const loadConfig = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('combo_sugerido_config')
+      const { data: combo, error: comboError } = await supabase
+        .from('combos_sugeridos')
         .select('*')
-        .eq('id', 'cart')
+        .eq('producto_disparador', COMBO_TRIGGER)
+        .order('fecha_creacion', { ascending: false })
+        .limit(1)
         .maybeSingle();
-      if (error) throw error;
-      if (data) setConfig(data as ComboSugeridoConfig);
+      if (comboError) throw comboError;
+      if (!combo) {
+        setDraft(emptyDraft());
+        setLoadError(false);
+        return;
+      }
+
+      const { data: productsRows, error: productsError } = await supabase
+        .from('combos_sugeridos_productos')
+        .select('producto_id,cantidad')
+        .eq('combo_id', combo.id);
+      if (productsError) throw productsError;
+
+      const selectedProducts = ((productsRows || []) as Array<{ producto_id: string; cantidad: number }>)
+        .map((row) => products.find((product) => product.id === String(row.producto_id)))
+        .filter((product): product is Producto => Boolean(product));
+      setDraft({
+        id: Number(combo.id),
+        activa: Boolean(combo.activa),
+        fecha_inicio: String(combo.fecha_inicio),
+        fecha_fin: String(combo.fecha_fin),
+        coca_producto_id: selectedProducts.find((product) => product.nombre.toLocaleLowerCase().includes('coca'))?.id || '',
+        postre_producto_id: selectedProducts.find((product) => /postre|flan|helado|bud[ií]n|torta|brownie|mousse|chocotorta|tiramis[uú]/i.test(product.nombre))?.id || '',
+      });
       setLoadError(false);
     } catch (error) {
       console.error('Error cargando el combo sugerido del carrito:', error);
       setLoadError(true);
-      toast.error('No se pudo cargar el combo sugerido. Verificá la migración correspondiente.');
+      toast.error('No se pudo cargar el combo sugerido. Verificá las tablas de combos.');
     } finally {
       setLoading(false);
     }
@@ -55,33 +91,56 @@ export default function CartComboManager({ products }: { products: Producto[] })
 
   useEffect(() => {
     void loadConfig();
-  }, []);
+  }, [products]);
 
   const saveConfig = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (config.fecha_fin < config.fecha_inicio) {
+    if (draft.fecha_fin < draft.fecha_inicio) {
       toast.error('La fecha de fin no puede ser anterior a la fecha de inicio.');
       return;
     }
-    if (config.activa && (!config.coca_producto_id || !config.postre_producto_id)) {
+    if (draft.activa && (!draft.coca_producto_id || !draft.postre_producto_id)) {
       toast.error('Elegí una Coca y un postre existentes antes de activar el combo.');
       return;
     }
 
+    const selectedCoca = products.find((product) => product.id === draft.coca_producto_id);
+    const selectedPostre = products.find((product) => product.id === draft.postre_producto_id);
+    const selectedProducts = [selectedCoca, selectedPostre]
+      .filter((product): product is Producto => Boolean(product));
     setSaving(true);
     try {
-      const { data, error } = await supabase
-        .from('combo_sugerido_config')
-        .upsert({
-          ...config,
-          id: 'cart',
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'id' })
-        .select('*')
-        .single();
-      if (error) throw error;
-      setConfig(data as ComboSugeridoConfig);
-      toast.success('Combo sugerido del carrito guardado.');
+      const values = {
+        nombre: COMBO_NAME,
+        descripcion: '1 Coca + 1 Postre',
+        precio: selectedProducts.reduce((sum, product) => sum + Number(product.precio), 0),
+        producto_disparador: COMBO_TRIGGER,
+        fecha_inicio: draft.fecha_inicio,
+        fecha_fin: draft.fecha_fin,
+        activa: draft.activa,
+      };
+
+      let comboId = draft.id;
+      if (comboId) {
+        const { error } = await supabase.from('combos_sugeridos').update(values).eq('id', comboId);
+        if (error) throw error;
+      } else {
+        const { data, error } = await supabase.from('combos_sugeridos').insert(values).select('id').single();
+        if (error) throw error;
+        comboId = Number(data.id);
+      }
+
+      const { error: deleteError } = await supabase.from('combos_sugeridos_productos').delete().eq('combo_id', comboId);
+      if (deleteError) throw deleteError;
+      if (selectedProducts.length) {
+        const { error: insertError } = await supabase.from('combos_sugeridos_productos').insert(
+          selectedProducts.map((product) => ({ combo_id: comboId, producto_id: product.id, cantidad: 1 }))
+        );
+        if (insertError) throw insertError;
+      }
+
+      toast.success('Combo sugerido guardado.');
+      await loadConfig();
     } catch (error) {
       console.error('Error guardando el combo sugerido del carrito:', error);
       toast.error('No se pudo guardar el combo sugerido.');
@@ -108,35 +167,30 @@ export default function CartComboManager({ products }: { products: Producto[] })
               <p className="text-sm font-semibold text-white">Estado del combo sugerido</p>
               <p className="mt-1 text-xs text-slate-400">No modifica ni depende de las Promos Fijas.</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setConfig((current) => ({ ...current, activa: !current.activa }))}
-              aria-pressed={config.activa}
-              className={`min-h-11 rounded-full px-5 text-sm font-extrabold transition ${config.activa ? 'bg-emerald-400 text-emerald-950' : 'bg-slate-700 text-slate-200'}`}
-            >
-              {config.activa ? 'ON' : 'OFF'}
+            <button type="button" onClick={() => setDraft((current) => ({ ...current, activa: !current.activa }))} aria-pressed={draft.activa} className={`min-h-11 rounded-full px-5 text-sm font-extrabold transition ${draft.activa ? 'bg-emerald-400 text-emerald-950' : 'bg-slate-700 text-slate-200'}`}>
+              {draft.activa ? 'ON' : 'OFF'}
             </button>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Fecha de Inicio</span>
-              <input required type="date" value={config.fecha_inicio} onChange={(event) => setConfig((current) => ({ ...current, fecha_inicio: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
+              <input required type="date" value={draft.fecha_inicio} onChange={(event) => setDraft((current) => ({ ...current, fecha_inicio: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Fecha de Fin</span>
-              <input required type="date" value={config.fecha_fin} onChange={(event) => setConfig((current) => ({ ...current, fecha_fin: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
+              <input required type="date" value={draft.fecha_fin} onChange={(event) => setDraft((current) => ({ ...current, fecha_fin: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Producto Coca</span>
-              <select required={config.activa} value={config.coca_producto_id || ''} onChange={(event) => setConfig((current) => ({ ...current, coca_producto_id: event.target.value || null }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
+              <select required={draft.activa} value={draft.coca_producto_id} onChange={(event) => setDraft((current) => ({ ...current, coca_producto_id: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
                 <option value="">Seleccionar producto existente</option>
                 {cocaProducts.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
               </select>
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Producto Postre</span>
-              <select required={config.activa} value={config.postre_producto_id || ''} onChange={(event) => setConfig((current) => ({ ...current, postre_producto_id: event.target.value || null }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
+              <select required={draft.activa} value={draft.postre_producto_id} onChange={(event) => setDraft((current) => ({ ...current, postre_producto_id: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
                 <option value="">Seleccionar producto existente</option>
                 {dessertProducts.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
               </select>
