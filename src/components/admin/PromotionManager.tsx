@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Plus, Search, Trash2, X } from 'lucide-react';
+import { Loader2, Minus, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import type { Promocion, PromocionProducto, Producto } from '../../types/delivery';
 
-type PromotionDraft = Omit<Promocion, 'id'> & { id?: number };
+type PromotionDraft = Omit<Promocion, 'id' | 'precio' | 'productos'> & {
+  id?: number;
+  precio: string;
+  productos: Array<{ producto_id: string; cantidad: string }>;
+};
 
 const todayDate = () => {
   const date = new Date();
@@ -17,7 +21,7 @@ const todayDate = () => {
 const emptyDraft = (): PromotionDraft => ({
   nombre: '',
   descripcion: '',
-  precio: 0,
+  precio: '0',
   fecha_inicio: todayDate(),
   fecha_fin: todayDate(),
   activa: false,
@@ -68,13 +72,13 @@ export default function PromotionManager({ products }: { products: Producto[] })
   const toggleProduct = (product: Producto) => {
     setDraft((current) => {
       if (!current) return current;
-      const selected = current.productos || [];
+      const selected = current.productos;
       const exists = selected.some((item) => item.producto_id === product.id);
       return {
         ...current,
         productos: exists
           ? selected.filter((item) => item.producto_id !== product.id)
-          : [...selected, { producto_id: product.id, cantidad: 1 }],
+          : [...selected, { producto_id: product.id, cantidad: '1' }],
       };
     });
   };
@@ -90,8 +94,13 @@ export default function PromotionManager({ products }: { products: Producto[] })
       toast.error('La fecha de fin no puede ser anterior a la fecha de inicio.');
       return;
     }
-    if (!draft.productos?.length) {
+    if (!draft.productos.length) {
       toast.error('Seleccioná al menos un producto existente del menú.');
+      return;
+    }
+    const price = Number.parseFloat(draft.precio);
+    if (!Number.isFinite(price) || price < 0) {
+      toast.error('Ingresá un precio promocional válido.');
       return;
     }
 
@@ -100,7 +109,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
       const values = {
         nombre: draft.nombre.trim(),
         descripcion: draft.descripcion.trim(),
-        precio: Math.max(0, Number(draft.precio) || 0),
+        precio: price,
         fecha_inicio: draft.fecha_inicio,
         fecha_fin: draft.fecha_fin,
         activa: Boolean(draft.activa),
@@ -122,7 +131,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
         (draft.productos || []).map((item) => ({
           promo_id: Number(promotionId),
           producto_id: item.producto_id,
-          cantidad: Math.max(1, Math.floor(Number(item.cantidad) || 1)),
+          cantidad: Math.max(1, Math.floor(Number.parseFloat(item.cantidad) || 1)),
         }))
       );
       if (insertError) throw insertError;
@@ -169,7 +178,8 @@ export default function PromotionManager({ products }: { products: Producto[] })
   const editPromotion = (promotion: Promocion) => {
     setDraft({
       ...promotion,
-      productos: (promotion.productos || []).map(({ producto_id, cantidad }) => ({ producto_id, cantidad })),
+      precio: String(promotion.precio),
+      productos: (promotion.productos || []).map(({ producto_id, cantidad }) => ({ producto_id, cantidad: String(cantidad) })),
     });
     setProductSearch('');
   };
@@ -205,7 +215,9 @@ export default function PromotionManager({ products }: { products: Producto[] })
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Precio Promocional</span>
-              <input required type="number" min="0" step="1" value={draft.precio} onChange={(event) => setDraft({ ...draft, precio: Number(event.target.value) })} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
+              <input required type="text" inputMode="numeric" value={draft.precio} onFocus={(event) => {
+                if (event.currentTarget.value === '0') setDraft({ ...draft, precio: '' });
+              }} onChange={(event) => setDraft({ ...draft, precio: event.target.value.replace(/\D/g, '') })} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Fecha de Inicio</span>
@@ -236,21 +248,48 @@ export default function PromotionManager({ products }: { products: Producto[] })
                       <span className="truncate">{product.nombre}{!product.disponible ? ' (No disponible)' : ''}</span>
                     </label>
                     {selected ? (
-                      <label className="flex items-center gap-2 text-xs text-slate-400">
-                        Cantidad
-                        <input type="number" min="1" step="1" value={selected.cantidad} onChange={(event) => setDraft({
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button type="button" aria-label={`Disminuir cantidad de ${product.nombre}`} onClick={() => setDraft({
                           ...draft,
-                          productos: draft.productos?.map((item) => item.producto_id === product.id
-                            ? { ...item, cantidad: Math.max(1, Number(event.target.value) || 1) }
+                          productos: draft.productos.map((item) => item.producto_id === product.id
+                            ? { ...item, cantidad: String(Math.max(1, (Number.parseFloat(item.cantidad) || 1) - 1)) }
                             : item),
-                        })} className="min-h-9 w-16 rounded-lg border border-slate-700 bg-slate-950 px-2 text-center text-white" />
-                      </label>
+                        })} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-white">
+                          <Minus className="h-4 w-4" />
+                        </button>
+                        <input type="text" inputMode="numeric" aria-label={`Cantidad de ${product.nombre}`} value={selected.cantidad} onFocus={(event) => {
+                          if (event.currentTarget.value === '0') {
+                            setDraft({
+                              ...draft,
+                              productos: draft.productos.map((item) => item.producto_id === product.id ? { ...item, cantidad: '' } : item),
+                            });
+                          }
+                        }} onBlur={() => setDraft((current) => current ? ({
+                          ...current,
+                          productos: current.productos.map((item) => item.producto_id === product.id
+                            ? { ...item, cantidad: String(Math.max(1, Number.parseFloat(item.cantidad) || 1)) }
+                            : item),
+                        }) : current)} onChange={(event) => setDraft({
+                          ...draft,
+                          productos: draft.productos.map((item) => item.producto_id === product.id
+                            ? { ...item, cantidad: event.target.value.replace(/\D/g, '') }
+                            : item),
+                        })} className="min-h-10 w-12 rounded-lg border border-slate-700 bg-slate-950 px-1 text-center text-white" />
+                        <button type="button" aria-label={`Aumentar cantidad de ${product.nombre}`} onClick={() => setDraft({
+                          ...draft,
+                          productos: draft.productos.map((item) => item.producto_id === product.id
+                            ? { ...item, cantidad: String((Number.parseFloat(item.cantidad) || 0) + 1) }
+                            : item),
+                        })} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-white">
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
                     ) : null}
                   </div>
                 );
               }) : <p className="px-2 py-3 text-sm text-slate-500">No se encontraron productos disponibles.</p>}
             </div>
-            <p className="text-xs text-slate-400">{draft.productos?.length || 0} productos seleccionados</p>
+            <p className="text-xs text-slate-400">{draft.productos.length} productos seleccionados</p>
           </div>
 
           <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-slate-200">

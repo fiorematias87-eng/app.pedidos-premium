@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -36,15 +36,6 @@ export default function CartComboManager({ products }: { products: Producto[] })
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
-  const cocaProducts = useMemo(
-    () => products.filter((product) => product.disponible && product.nombre.toLocaleLowerCase().includes('coca')),
-    [products]
-  );
-  const dessertProducts = useMemo(
-    () => products.filter((product) => product.disponible && /postre|flan|helado|bud[ií]n|torta|brownie|mousse|chocotorta|tiramis[uú]/i.test(product.nombre)),
-    [products]
-  );
-
   const loadConfig = async () => {
     setLoading(true);
     try {
@@ -65,19 +56,18 @@ export default function CartComboManager({ products }: { products: Producto[] })
       const { data: productsRows, error: productsError } = await supabase
         .from('combos_sugeridos_productos')
         .select('producto_id,cantidad')
-        .eq('combo_id', combo.id);
+        .eq('combo_id', combo.id)
+        .order('id', { ascending: true });
       if (productsError) throw productsError;
 
-      const selectedProducts = ((productsRows || []) as Array<{ producto_id: string; cantidad: number }>)
-        .map((row) => products.find((product) => product.id === String(row.producto_id)))
-        .filter((product): product is Producto => Boolean(product));
+      const selectedProducts = (productsRows || []) as Array<{ producto_id: string; cantidad: number }>;
       setDraft({
         id: Number(combo.id),
         activa: Boolean(combo.activa),
         fecha_inicio: String(combo.fecha_inicio),
         fecha_fin: String(combo.fecha_fin),
-        coca_producto_id: selectedProducts.find((product) => product.nombre.toLocaleLowerCase().includes('coca'))?.id || '',
-        postre_producto_id: selectedProducts.find((product) => /postre|flan|helado|bud[ií]n|torta|brownie|mousse|chocotorta|tiramis[uú]/i.test(product.nombre))?.id || '',
+        coca_producto_id: selectedProducts[0]?.producto_id || '',
+        postre_producto_id: selectedProducts[1]?.producto_id || '',
       });
       setLoadError(false);
     } catch (error) {
@@ -99,8 +89,12 @@ export default function CartComboManager({ products }: { products: Producto[] })
       toast.error('La fecha de fin no puede ser anterior a la fecha de inicio.');
       return;
     }
-    if (draft.activa && (!draft.coca_producto_id || !draft.postre_producto_id)) {
-      toast.error('Elegí una Coca y un postre existentes antes de activar el combo.');
+    if (!draft.coca_producto_id || !draft.postre_producto_id) {
+      toast.error('Elegí los dos productos del combo.');
+      return;
+    }
+    if (draft.coca_producto_id === draft.postre_producto_id) {
+      toast.error('Elegí dos productos distintos para el combo.');
       return;
     }
 
@@ -120,23 +114,40 @@ export default function CartComboManager({ products }: { products: Producto[] })
         activa: draft.activa,
       };
 
-      let comboId = draft.id;
-      if (comboId) {
-        const { error } = await supabase.from('combos_sugeridos').update(values).eq('id', comboId);
-        if (error) throw error;
-      } else {
-        const { data, error } = await supabase.from('combos_sugeridos').insert(values).select('id').single();
-        if (error) throw error;
-        comboId = Number(data.id);
-      }
+      const { data: comboRow, error: comboSaveError } = await supabase
+        .from('combos_sugeridos')
+        .upsert({ ...values, ...(draft.id ? { id: draft.id } : {}) }, { onConflict: 'id' })
+        .select('id')
+        .single();
+      if (comboSaveError) throw comboSaveError;
+      const comboId = Number(comboRow.id);
 
-      const { error: deleteError } = await supabase.from('combos_sugeridos_productos').delete().eq('combo_id', comboId);
-      if (deleteError) throw deleteError;
-      if (selectedProducts.length) {
-        const { error: insertError } = await supabase.from('combos_sugeridos_productos').insert(
-          selectedProducts.map((product) => ({ combo_id: comboId, producto_id: product.id, cantidad: 1 }))
-        );
-        if (insertError) throw insertError;
+      const { data: existingRows, error: existingRowsError } = await supabase
+        .from('combos_sugeridos_productos')
+        .select('id,producto_id')
+        .eq('combo_id', comboId);
+      if (existingRowsError) throw existingRowsError;
+
+      const linkedRows = (existingRows || []) as Array<{ id: number; producto_id: string }>;
+      const rowsToSave = selectedProducts.map((product) => {
+        const existingRow = linkedRows.find((row) => row.producto_id === product.id);
+        return {
+          ...(existingRow ? { id: existingRow.id } : {}),
+          combo_id: comboId,
+          producto_id: product.id,
+          cantidad: 1,
+        };
+      });
+      const { error: productsSaveError } = await supabase
+        .from('combos_sugeridos_productos')
+        .upsert(rowsToSave, { onConflict: 'id' });
+      if (productsSaveError) throw productsSaveError;
+
+      const retainedIds = new Set(rowsToSave.flatMap((row) => row.id ? [row.id] : []));
+      const staleRows = linkedRows.filter((row) => !retainedIds.has(row.id));
+      for (const row of staleRows) {
+        const { error } = await supabase.from('combos_sugeridos_productos').delete().eq('id', row.id);
+        if (error) throw error;
       }
 
       toast.success('Combo sugerido guardado.');
@@ -183,16 +194,16 @@ export default function CartComboManager({ products }: { products: Producto[] })
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Producto Coca</span>
-              <select required={draft.activa} value={draft.coca_producto_id} onChange={(event) => setDraft((current) => ({ ...current, coca_producto_id: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
+              <select required value={draft.coca_producto_id} onChange={(event) => setDraft((current) => ({ ...current, coca_producto_id: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
                 <option value="">Seleccionar producto existente</option>
-                {cocaProducts.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
+                {products.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
               </select>
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Producto Postre</span>
-              <select required={draft.activa} value={draft.postre_producto_id} onChange={(event) => setDraft((current) => ({ ...current, postre_producto_id: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
+              <select required value={draft.postre_producto_id} onChange={(event) => setDraft((current) => ({ ...current, postre_producto_id: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
                 <option value="">Seleccionar producto existente</option>
-                {dessertProducts.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
+                {products.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
               </select>
             </label>
           </div>

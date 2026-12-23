@@ -47,15 +47,18 @@ export default function JuegosPromocionesConfigManager() {
     setSaving(true);
     try {
       const values = {
+        id: 1,
         seccion_nombre: config.seccion_nombre.trim() || defaultConfig.seccion_nombre,
         pestana_puntos_activa: config.pestana_puntos_activa,
         pestana_promos_activa: config.pestana_promos_activa,
         pestana_invitados_activa: config.pestana_invitados_activa,
         fecha_actualizacion: new Date().toISOString(),
       };
-      const { data, error } = config.id
-        ? await supabase.from('juegos_promociones_config').update(values).eq('id', config.id).select('*').single()
-        : await supabase.from('juegos_promociones_config').insert(values).select('*').single();
+      const { data, error } = await supabase
+        .from('juegos_promociones_config')
+        .upsert(values, { onConflict: 'id' })
+        .select('*')
+        .single();
       if (error) throw error;
       setConfig(data as JuegosPromocionesConfig);
       toast.success('Configuración de pestañas guardada.');
