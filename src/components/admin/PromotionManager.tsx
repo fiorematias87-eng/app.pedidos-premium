@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Minus, Plus, Search, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Eye, EyeOff, Loader2, Minus, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import type { Promocion, PromocionProducto, Producto } from '../../types/delivery';
@@ -28,27 +28,50 @@ const emptyDraft = (): PromotionDraft => ({
   productos: [],
 });
 
+const formatPromotionDate = (date: string) => {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString('es-AR', {
+    day: 'numeric',
+    month: 'short',
+  }).replace('.', '');
+};
+
 export default function PromotionManager({ products }: { products: Producto[] }) {
   const [promotions, setPromotions] = useState<Promocion[]>([]);
   const [draft, setDraft] = useState<PromotionDraft | null>(null);
+  const [promotionToDelete, setPromotionToDelete] = useState<Promocion | null>(null);
   const [productSearch, setProductSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const savingRef = useRef(false);
 
   const loadPromotions = async () => {
     setLoading(true);
     try {
-      const [{ data: promotionRows, error: promotionError }, { data: productRows, error: productError }] = await Promise.all([
+      const [
+        { data: promotionRows, error: promotionError },
+        { data: productRows, error: productError },
+        { data: menuProducts, error: menuProductsError },
+      ] = await Promise.all([
         supabase.from('promos_fijas').select('*').order('fecha_creacion', { ascending: false }),
         supabase.from('promos_fijas_productos').select('promo_id,producto_id,cantidad'),
+        supabase.from('productos').select('id,nombre'),
       ]);
       if (promotionError) throw promotionError;
       if (productError) throw productError;
+      if (menuProductsError) throw menuProductsError;
 
       const rows = (productRows || []) as Array<PromocionProducto & { promo_id: number }>;
+      const productsById = new Map(((menuProducts || []) as Array<Pick<Producto, 'id' | 'nombre'>>).map((product) => [product.id, product]));
       setPromotions(((promotionRows || []) as Promocion[]).map((promotion) => ({
         ...promotion,
-        productos: rows.filter((row) => row.promo_id === promotion.id),
+        productos: rows
+          .filter((row) => row.promo_id === promotion.id)
+          .map((row) => {
+            const product = productsById.get(row.producto_id);
+            return { ...row, producto: product ? { id: product.id, nombre: product.nombre } : null };
+          }),
       })));
     } catch (error) {
       console.error('Error cargando promociones:', error);
@@ -83,8 +106,72 @@ export default function PromotionManager({ products }: { products: Producto[] })
     });
   };
 
+  const changeProductQuantity = (productId: string, quantity: string) => {
+    setDraft((current) => current ? ({
+      ...current,
+      productos: current.productos.map((item) => item.producto_id === productId
+        ? { ...item, cantidad: quantity }
+        : item),
+    }) : current);
+  };
+
+  const removeProduct = (productId: string) => {
+    setDraft((current) => current ? ({
+      ...current,
+      productos: current.productos.filter((item) => item.producto_id !== productId),
+    }) : current);
+  };
+
+  const normalizeProductQuantity = (productId: string) => {
+    setDraft((current) => current ? ({
+      ...current,
+      productos: current.productos.map((item) => item.producto_id === productId
+        ? { ...item, cantidad: String(Math.max(1, Number.parseFloat(item.cantidad) || 1)) }
+        : item),
+    }) : current);
+  };
+
+  const rollbackPromotion = async (promotionId: number, isNewPromotion: boolean, previousPromotion?: Promocion) => {
+    if (isNewPromotion) {
+      const { error } = await supabase.from('promos_fijas').delete().eq('id', promotionId);
+      if (error) console.error('Error revirtiendo la promoción nueva:', error);
+      return;
+    }
+    if (!previousPromotion) {
+      console.error('No se encontró la versión anterior de la promoción para revertirla.');
+      return;
+    }
+
+    const { error: promotionError } = await supabase.from('promos_fijas').update({
+      nombre: previousPromotion.nombre,
+      descripcion: previousPromotion.descripcion,
+      precio: previousPromotion.precio,
+      fecha_inicio: previousPromotion.fecha_inicio,
+      fecha_fin: previousPromotion.fecha_fin,
+      activa: previousPromotion.activa,
+    }).eq('id', promotionId);
+    if (promotionError) console.error('Error revirtiendo los datos de la promoción:', promotionError);
+
+    const { error: deleteError } = await supabase.from('promos_fijas_productos').delete().eq('promo_id', promotionId);
+    if (deleteError) {
+      console.error('Error limpiando productos para revertir la promoción:', deleteError);
+      return;
+    }
+
+    const previousProducts = previousPromotion.productos || [];
+    if (previousProducts.length) {
+      const { error } = await supabase.from('promos_fijas_productos').insert(previousProducts.map((item) => ({
+        promo_id: promotionId,
+        producto_id: item.producto_id,
+        cantidad: item.cantidad,
+      })));
+      if (error) console.error('Error restaurando productos de la promoción:', error);
+    }
+  };
+
   const savePromotion = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (savingRef.current) return;
     if (!draft) return;
     if (!draft.nombre.trim()) {
       toast.error('Ingresá el nombre de la promoción.');
@@ -104,6 +191,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const values = {
@@ -115,8 +203,17 @@ export default function PromotionManager({ products }: { products: Producto[] })
         activa: Boolean(draft.activa),
       };
 
-      let promotionId = draft.id;
-      if (promotionId) {
+      const previousPromotion = draft.id
+        ? promotions.find((promotion) => promotion.id === draft.id)
+        : undefined;
+      const isNewPromotion = draft.id === undefined;
+      if (!isNewPromotion && !previousPromotion) {
+        toast.error('No se encontró la promoción original para actualizar.');
+        return;
+      }
+      let promotionId: number;
+      if (draft.id !== undefined) {
+        promotionId = draft.id;
         const { error } = await supabase.from('promos_fijas').update(values).eq('id', promotionId);
         if (error) throw error;
       } else {
@@ -125,16 +222,25 @@ export default function PromotionManager({ products }: { products: Producto[] })
         promotionId = data.id;
       }
 
-      const { error: deleteError } = await supabase.from('promos_fijas_productos').delete().eq('promo_id', promotionId);
-      if (deleteError) throw deleteError;
-      const { error: insertError } = await supabase.from('promos_fijas_productos').insert(
-        (draft.productos || []).map((item) => ({
-          promo_id: Number(promotionId),
-          producto_id: item.producto_id,
-          cantidad: Math.max(1, Math.floor(Number.parseFloat(item.cantidad) || 1)),
-        }))
-      );
-      if (insertError) throw insertError;
+      try {
+        const { error: deleteError } = await supabase.from('promos_fijas_productos').delete().eq('promo_id', promotionId);
+        if (deleteError) throw deleteError;
+        const { error: insertError } = await supabase.from('promos_fijas_productos').insert(
+          draft.productos.map((item) => ({
+            promo_id: Number(promotionId),
+            producto_id: item.producto_id,
+            cantidad: Math.max(1, Math.floor(Number.parseFloat(item.cantidad) || 1)),
+          }))
+        );
+        if (insertError) throw insertError;
+      } catch (productsError) {
+        try {
+          await rollbackPromotion(promotionId, isNewPromotion, previousPromotion);
+        } catch (rollbackError) {
+          console.error('Error revirtiendo el guardado de la promoción:', rollbackError);
+        }
+        throw productsError;
+      }
 
       toast.success('Promoción guardada.');
       setDraft(null);
@@ -144,6 +250,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
       console.error('Error guardando promoción:', error);
       toast.error('No se pudo guardar la promoción.');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -163,15 +270,18 @@ export default function PromotionManager({ products }: { products: Producto[] })
   };
 
   const deletePromotion = async (promotion: Promocion) => {
-    if (!window.confirm(`¿Eliminar ${promotion.nombre}?`)) return;
+    setDeletingId(promotion.id);
     try {
       const { error } = await supabase.from('promos_fijas').delete().eq('id', promotion.id);
       if (error) throw error;
       setPromotions((current) => current.filter((item) => item.id !== promotion.id));
+      setPromotionToDelete(null);
       toast.success('Promoción eliminada.');
     } catch (error) {
       console.error('Error eliminando promoción:', error);
       toast.error('No se pudo eliminar la promoción.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -233,59 +343,49 @@ export default function PromotionManager({ products }: { products: Producto[] })
             <textarea value={draft.descripcion} onChange={(event) => setDraft({ ...draft, descripcion: event.target.value })} rows={2} className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none focus:border-amber-400" />
           </label>
 
+          <div className="space-y-2 rounded-xl border border-slate-700 bg-slate-950/60 p-3">
+            <h5 className="text-sm font-semibold text-white">Productos incluidos</h5>
+            {draft.productos.length ? (
+              <ul className="space-y-2">
+                {draft.productos.map((item) => {
+                  const product = products.find((candidate) => candidate.id === item.producto_id);
+                  const name = product?.nombre || `Producto ${item.producto_id}`;
+                  const quantity = Number.parseFloat(item.cantidad) || 0;
+                  return (
+                    <li key={item.producto_id} className="flex min-h-12 items-center gap-2 rounded-lg bg-slate-900 p-2">
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-100">{name}</span>
+                      <button type="button" aria-label={`Disminuir cantidad de ${name}`} onClick={() => changeProductQuantity(item.producto_id, String(Math.max(1, quantity - 1)))} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-white">
+                        <Minus className="h-5 w-5" />
+                      </button>
+                      <input type="text" inputMode="numeric" aria-label={`Cantidad de ${name}`} value={item.cantidad} onFocus={(event) => {
+                        if (event.currentTarget.value === '0') changeProductQuantity(item.producto_id, '');
+                      }} onChange={(event) => changeProductQuantity(item.producto_id, event.target.value.replace(/\D/g, ''))} onBlur={() => normalizeProductQuantity(item.producto_id)} className="min-h-11 w-14 rounded-lg border border-slate-700 bg-slate-950 px-1 text-center text-white" />
+                      <button type="button" aria-label={`Aumentar cantidad de ${name}`} onClick={() => changeProductQuantity(item.producto_id, String(quantity + 1))} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-white">
+                        <Plus className="h-5 w-5" />
+                      </button>
+                      <button type="button" aria-label={`Quitar ${name}`} onClick={() => removeProduct(item.producto_id)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-200">
+                        <X className="h-5 w-5" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="text-sm text-slate-400">Todavía no agregaste productos.</p>}
+          </div>
+
           <div className="space-y-2">
             <label className="relative block">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Buscar productos existentes..." className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 text-sm text-white outline-none focus:border-amber-400" />
             </label>
-            <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-slate-700 p-2">
+            <div className="max-h-60 space-y-1 overflow-y-auto rounded-xl border border-slate-700 p-2">
               {filteredProducts.length ? filteredProducts.map((product) => {
                 const selected = draft.productos?.find((item) => item.producto_id === product.id);
                 return (
-                  <div key={product.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-slate-800">
-                    <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-200">
+                  <label key={product.id} className="flex min-h-11 items-center gap-3 rounded-lg px-2 py-1.5 text-sm text-slate-200 hover:bg-slate-800">
                       <input type="checkbox" checked={Boolean(selected)} onChange={() => toggleProduct(product)} className="h-4 w-4 accent-amber-400" />
                       <span className="truncate">{product.nombre}{!product.disponible ? ' (No disponible)' : ''}</span>
-                    </label>
-                    {selected ? (
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button type="button" aria-label={`Disminuir cantidad de ${product.nombre}`} onClick={() => setDraft({
-                          ...draft,
-                          productos: draft.productos.map((item) => item.producto_id === product.id
-                            ? { ...item, cantidad: String(Math.max(1, (Number.parseFloat(item.cantidad) || 1) - 1)) }
-                            : item),
-                        })} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-white">
-                          <Minus className="h-4 w-4" />
-                        </button>
-                        <input type="text" inputMode="numeric" aria-label={`Cantidad de ${product.nombre}`} value={selected.cantidad} onFocus={(event) => {
-                          if (event.currentTarget.value === '0') {
-                            setDraft({
-                              ...draft,
-                              productos: draft.productos.map((item) => item.producto_id === product.id ? { ...item, cantidad: '' } : item),
-                            });
-                          }
-                        }} onBlur={() => setDraft((current) => current ? ({
-                          ...current,
-                          productos: current.productos.map((item) => item.producto_id === product.id
-                            ? { ...item, cantidad: String(Math.max(1, Number.parseFloat(item.cantidad) || 1)) }
-                            : item),
-                        }) : current)} onChange={(event) => setDraft({
-                          ...draft,
-                          productos: draft.productos.map((item) => item.producto_id === product.id
-                            ? { ...item, cantidad: event.target.value.replace(/\D/g, '') }
-                            : item),
-                        })} className="min-h-10 w-12 rounded-lg border border-slate-700 bg-slate-950 px-1 text-center text-white" />
-                        <button type="button" aria-label={`Aumentar cantidad de ${product.nombre}`} onClick={() => setDraft({
-                          ...draft,
-                          productos: draft.productos.map((item) => item.producto_id === product.id
-                            ? { ...item, cantidad: String((Number.parseFloat(item.cantidad) || 0) + 1) }
-                            : item),
-                        })} className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-white">
-                          <Plus className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
+                  </label>
                 );
               }) : <p className="px-2 py-3 text-sm text-slate-500">No se encontraron productos disponibles.</p>}
             </div>
@@ -296,7 +396,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
             <input type="checkbox" checked={draft.activa} onChange={(event) => setDraft({ ...draft, activa: event.target.checked })} className="h-4 w-4 accent-emerald-500" />
             Activar promoción
           </label>
-          <button type="submit" disabled={saving} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 disabled:opacity-60">
+          <button type="submit" disabled={saving} aria-busy={saving} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 disabled:cursor-wait disabled:opacity-60">
             {saving ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar promoción'}
           </button>
         </form>
@@ -305,25 +405,63 @@ export default function PromotionManager({ products }: { products: Producto[] })
       {loading ? <p className="text-sm text-slate-400">Cargando promociones...</p> : promotions.length ? (
         <div className="space-y-3">
           {promotions.map((promotion) => (
-            <article key={promotion.id} className="flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-900/80 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <button type="button" onClick={() => editPromotion(promotion)} className="min-w-0 flex-1 text-left">
-                <span className="font-bold text-white">{promotion.nombre}</span>
-                <span className="ml-2 font-semibold text-amber-300">{new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(promotion.precio))}</span>
-                <span className="mt-1 block text-sm text-slate-400">{promotion.descripcion || 'Sin detalle'}</span>
-                <span className="mt-1 block text-xs text-slate-500">{promotion.fecha_inicio} al {promotion.fecha_fin} · {promotion.productos?.length || 0} productos vinculados</span>
-              </button>
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => void togglePromotion(promotion)} aria-pressed={promotion.activa} className={`min-h-10 rounded-full px-4 text-xs font-extrabold ${promotion.activa ? 'bg-emerald-400 text-emerald-950' : 'bg-slate-700 text-slate-200'}`}>
-                  {promotion.activa ? 'ON' : 'OFF'}
+            <article key={promotion.id} className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900/80 p-4">
+              <div className="space-y-2">
+                <h4 className="text-xl font-extrabold text-white">{promotion.nombre}</h4>
+                <p className="whitespace-pre-wrap break-words text-sm text-slate-300">{promotion.descripcion || 'Sin descripción.'}</p>
+                <p className="text-2xl font-extrabold text-amber-300">
+                  {new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(promotion.precio))}
+                </p>
+                <p className="text-sm text-slate-400">
+                  {formatPromotionDate(promotion.fecha_inicio)} al {formatPromotionDate(promotion.fecha_fin)}
+                </p>
+                <div className="space-y-1 border-t border-slate-700 pt-3">
+                  <p className="text-sm font-semibold text-slate-200">Productos adentro:</p>
+                  {promotion.productos?.length ? (
+                    <ul className="space-y-1 text-sm text-slate-300">
+                      {promotion.productos.map((item) => (
+                        <li key={`${promotion.id}-${item.producto_id}`}>
+                          {Math.max(1, Number(item.cantidad) || 1)}x {item.producto?.nombre || `Producto ${item.producto_id}`}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="text-sm text-slate-500">Sin productos vinculados.</p>}
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 border-t border-slate-700 pt-3">
+                <button type="button" onClick={() => editPromotion(promotion)} aria-label={`Editar ${promotion.nombre}`} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border border-sky-400/30 bg-sky-400/10 text-xs font-bold text-sky-100 hover:bg-sky-400/20">
+                  <Pencil className="h-5 w-5" />
+                  EDITAR
                 </button>
-                <button type="button" onClick={() => void deletePromotion(promotion)} aria-label={`Eliminar ${promotion.nombre}`} className="flex h-10 w-10 items-center justify-center rounded-full text-rose-300 hover:bg-rose-500/10">
-                  <Trash2 className="h-4 w-4" />
+                <button type="button" onClick={() => setPromotionToDelete(promotion)} aria-label={`Borrar ${promotion.nombre}`} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border border-rose-400/30 bg-rose-400/10 text-xs font-bold text-rose-100 hover:bg-rose-400/20">
+                  <Trash2 className="h-5 w-5" />
+                  BORRAR
+                </button>
+                <button type="button" onClick={() => void togglePromotion(promotion)} aria-label={promotion.activa ? `Ocultar ${promotion.nombre} del cliente` : `Mostrar ${promotion.nombre} en el cliente`} aria-pressed={promotion.activa} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border text-xs font-bold ${promotion.activa ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20' : 'border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700'}`}>
+                  {promotion.activa ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
+                  {promotion.activa ? 'VISIBLE' : 'OCULTA'}
                 </button>
               </div>
             </article>
           ))}
         </div>
       ) : <p className="rounded-xl border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">Todavía no hay promociones cargadas.</p>}
+      {promotionToDelete ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-4 sm:items-center" role="presentation">
+          <div role="dialog" aria-modal="true" aria-labelledby="delete-promotion-title" className="w-full max-w-sm space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+            <h4 id="delete-promotion-title" className="text-lg font-bold text-white">Borrar promoción</h4>
+            <p className="text-sm text-slate-300">¿Seguro querés borrar {promotionToDelete.nombre}?</p>
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => setPromotionToDelete(null)} disabled={deletingId === promotionToDelete.id} className="min-h-12 rounded-xl border border-slate-600 px-4 text-sm font-bold text-slate-100 disabled:opacity-50">
+                No, cancelar
+              </button>
+              <button type="button" onClick={() => void deletePromotion(promotionToDelete)} disabled={deletingId === promotionToDelete.id} className="min-h-12 rounded-xl bg-rose-500 px-4 text-sm font-bold text-white disabled:opacity-60">
+                {deletingId === promotionToDelete.id ? 'Borrando...' : 'Sí, borrar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
