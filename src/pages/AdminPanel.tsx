@@ -2740,7 +2740,7 @@ export default function AdminPanel() {
 
           {adminView === 'puntos' ? (
             <div className="mt-4 min-w-0 rounded-2xl border border-slate-700 bg-slate-950 p-3 shadow-sm sm:rounded-[24px] sm:p-5">
-              <CartComboManager products={products} />
+              <CartComboManager products={products} categories={categories} />
             </div>
           ) : null}
 

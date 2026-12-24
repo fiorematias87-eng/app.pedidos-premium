@@ -3,10 +3,22 @@ import type { FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
-import type { ComboSugerido, Producto } from '../../types/delivery';
+import type { Categoria, ComboSugerido, Producto } from '../../types/delivery';
 
 const COMBO_TRIGGER = 'Mila,Muzza';
 const COMBO_NAME = 'Combo sugerido Mila/Muzza';
+
+const formatErrorDetails = (error: unknown) => {
+  const fields = typeof error === 'object' && error !== null
+    ? error as { message?: unknown; code?: unknown; details?: unknown }
+    : {};
+  const message = fields.message ?? (error instanceof Error ? error.message : String(error));
+  return [
+    `message: ${String(message)}`,
+    `code: ${String(fields.code ?? 'no informado')}`,
+    `details: ${String(fields.details ?? 'no informado')}`,
+  ].join('\n');
+};
 
 const todayDate = () => {
   const date = new Date();
@@ -18,8 +30,8 @@ type ComboDraft = {
   activa: boolean;
   fecha_inicio: string;
   fecha_fin: string;
-  coca_producto_id: string;
-  postre_producto_id: string;
+  producto_uno_id: string;
+  producto_dos_id: string;
 };
 
 const emptyDraft = (): ComboDraft => ({
@@ -27,23 +39,33 @@ const emptyDraft = (): ComboDraft => ({
   activa: false,
   fecha_inicio: todayDate(),
   fecha_fin: todayDate(),
-  coca_producto_id: '',
-  postre_producto_id: '',
+  producto_uno_id: '',
+  producto_dos_id: '',
 });
 
-export default function CartComboManager({ products }: { products: Producto[] }) {
+export default function CartComboManager({ products, categories }: { products: Producto[]; categories: Categoria[] }) {
   const [draft, setDraft] = useState<ComboDraft>(emptyDraft);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [operationError, setOperationError] = useState<string | null>(null);
+  const categorizedProductIds = new Set(
+    categories.flatMap((category) => products
+      .filter((product) => product.categoria_id === category.id)
+      .map((product) => product.id))
+  );
+  const uncategorizedProducts = products.filter((product) => !categorizedProductIds.has(product.id));
+
   const loadConfig = async () => {
     setLoading(true);
+    setOperationError(null);
     try {
       const { data: combo, error: comboError } = await supabase
         .from('combos_sugeridos')
         .select('*')
         .eq('producto_disparador', COMBO_TRIGGER)
         .order('fecha_creacion', { ascending: false })
+        .order('id', { ascending: false })
         .limit(1)
         .maybeSingle();
       if (comboError) throw comboError;
@@ -66,14 +88,16 @@ export default function CartComboManager({ products }: { products: Producto[] })
         activa: Boolean(combo.activa),
         fecha_inicio: String(combo.fecha_inicio),
         fecha_fin: String(combo.fecha_fin),
-        coca_producto_id: selectedProducts[0]?.producto_id || '',
-        postre_producto_id: selectedProducts[1]?.producto_id || '',
+        producto_uno_id: selectedProducts[0]?.producto_id || '',
+        producto_dos_id: selectedProducts[1]?.producto_id || '',
       });
       setLoadError(false);
     } catch (error) {
       console.error('Error cargando el combo sugerido del carrito:', error);
       setLoadError(true);
-      toast.error('No se pudo cargar el combo sugerido. Verificá las tablas de combos.');
+      const errorDetails = formatErrorDetails(error);
+      setOperationError(errorDetails);
+      toast.error(errorDetails);
     } finally {
       setLoading(false);
     }
@@ -89,24 +113,29 @@ export default function CartComboManager({ products }: { products: Producto[] })
       toast.error('La fecha de fin no puede ser anterior a la fecha de inicio.');
       return;
     }
-    if (!draft.coca_producto_id || !draft.postre_producto_id) {
+    if (!draft.producto_uno_id || !draft.producto_dos_id) {
       toast.error('Elegí los dos productos del combo.');
       return;
     }
-    if (draft.coca_producto_id === draft.postre_producto_id) {
+    if (draft.producto_uno_id === draft.producto_dos_id) {
       toast.error('Elegí dos productos distintos para el combo.');
       return;
     }
 
-    const selectedCoca = products.find((product) => product.id === draft.coca_producto_id);
-    const selectedPostre = products.find((product) => product.id === draft.postre_producto_id);
-    const selectedProducts = [selectedCoca, selectedPostre]
+    const selectedProductOne = products.find((product) => product.id === draft.producto_uno_id);
+    const selectedProductTwo = products.find((product) => product.id === draft.producto_dos_id);
+    if (!selectedProductOne || !selectedProductTwo) {
+      toast.error('Elegí dos productos existentes.');
+      return;
+    }
+    const selectedProducts = [selectedProductOne, selectedProductTwo]
       .filter((product): product is Producto => Boolean(product));
     setSaving(true);
+    setOperationError(null);
     try {
       const values = {
         nombre: COMBO_NAME,
-        descripcion: '1 Coca + 1 Postre',
+        descripcion: 'Productos recomendados',
         precio: selectedProducts.reduce((sum, product) => sum + Number(product.precio), 0),
         producto_disparador: COMBO_TRIGGER,
         fecha_inicio: draft.fecha_inicio,
@@ -121,6 +150,13 @@ export default function CartComboManager({ products }: { products: Producto[] })
         .single();
       if (comboSaveError) throw comboSaveError;
       const comboId = Number(comboRow.id);
+
+      const { error: duplicateDeleteError } = await supabase
+        .from('combos_sugeridos')
+        .delete()
+        .eq('producto_disparador', COMBO_TRIGGER)
+        .neq('id', comboId);
+      if (duplicateDeleteError) throw duplicateDeleteError;
 
       const { data: existingRows, error: existingRowsError } = await supabase
         .from('combos_sugeridos_productos')
@@ -154,7 +190,9 @@ export default function CartComboManager({ products }: { products: Producto[] })
       await loadConfig();
     } catch (error) {
       console.error('Error guardando el combo sugerido del carrito:', error);
-      toast.error('No se pudo guardar el combo sugerido.');
+      const errorDetails = formatErrorDetails(error);
+      setOperationError(errorDetails);
+      toast.error(errorDetails);
     } finally {
       setSaving(false);
     }
@@ -166,9 +204,11 @@ export default function CartComboManager({ products }: { products: Producto[] })
         <h3 className="text-lg font-bold text-white">Combo Sugerido en Carrito</h3>
         <p className="mt-1 text-sm text-slate-400">Es independiente de las Promos Fijas. Se sugiere solo al agregar una Mila o una Muzza.</p>
       </div>
+      {operationError ? (
+        <pre role="alert" className="whitespace-pre-wrap break-words rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">{operationError}</pre>
+      ) : null}
       {loading ? <p className="text-sm text-slate-400">Cargando configuración...</p> : loadError ? (
         <div role="alert" className="space-y-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4">
-          <p className="text-sm text-rose-200">No se pudo cargar la configuración del combo sugerido.</p>
           <button type="button" onClick={() => void loadConfig()} className="min-h-10 rounded-full border border-rose-300/30 px-4 text-sm font-semibold text-rose-100">Reintentar</button>
         </div>
       ) : (
@@ -193,23 +233,39 @@ export default function CartComboManager({ products }: { products: Producto[] })
               <input required type="date" value={draft.fecha_fin} onChange={(event) => setDraft((current) => ({ ...current, fecha_fin: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
-              <span className="block">Producto Coca</span>
-              <select required value={draft.coca_producto_id} onChange={(event) => setDraft((current) => ({ ...current, coca_producto_id: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
+              <span className="block">Producto recomendado 1</span>
+              <select required value={draft.producto_uno_id} onChange={(event) => setDraft((current) => ({ ...current, producto_uno_id: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
                 <option value="">Seleccionar producto existente</option>
-                {products.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
+                {categories.map((category) => {
+                  const categoryProducts = products.filter((product) => product.categoria_id === category.id);
+                  return categoryProducts.length ? (
+                    <optgroup key={category.id} label={category.nombre}>
+                      {categoryProducts.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
+                    </optgroup>
+                  ) : null;
+                })}
+                {uncategorizedProducts.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
               </select>
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
-              <span className="block">Producto Postre</span>
-              <select required value={draft.postre_producto_id} onChange={(event) => setDraft((current) => ({ ...current, postre_producto_id: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
+              <span className="block">Producto recomendado 2</span>
+              <select required value={draft.producto_dos_id} onChange={(event) => setDraft((current) => ({ ...current, producto_dos_id: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400">
                 <option value="">Seleccionar producto existente</option>
-                {products.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
+                {categories.map((category) => {
+                  const categoryProducts = products.filter((product) => product.categoria_id === category.id);
+                  return categoryProducts.length ? (
+                    <optgroup key={category.id} label={category.nombre}>
+                      {categoryProducts.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
+                    </optgroup>
+                  ) : null;
+                })}
+                {uncategorizedProducts.map((product) => <option key={product.id} value={product.id}>{product.nombre}</option>)}
               </select>
             </label>
           </div>
 
-          <p className="text-sm text-slate-300">La app mostrará: <strong className="text-amber-300">¿Completás tu combo? Agregá 1 Coca + 1 Postre</strong>. No se sugieren papas fritas.</p>
-          <button type="submit" disabled={saving} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 disabled:cursor-wait disabled:opacity-60">
+          <p className="text-sm text-slate-300">Los productos elegidos se recomendarán en el carrito al agregar una Mila o una Muzza.</p>
+          <button type="submit" disabled={saving || !products.length} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 disabled:cursor-wait disabled:opacity-60">
             {saving ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar combo sugerido'}
           </button>
         </form>

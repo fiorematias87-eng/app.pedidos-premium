@@ -10,6 +10,18 @@ type PromotionDraft = Omit<Promocion, 'id' | 'precio' | 'productos'> & {
   productos: Array<{ producto_id: string; cantidad: string }>;
 };
 
+const formatErrorDetails = (error: unknown) => {
+  const fields = typeof error === 'object' && error !== null
+    ? error as { message?: unknown; code?: unknown; details?: unknown }
+    : {};
+  const message = fields.message ?? (error instanceof Error ? error.message : String(error));
+  return [
+    `message: ${String(message)}`,
+    `code: ${String(fields.code ?? 'no informado')}`,
+    `details: ${String(fields.details ?? 'no informado')}`,
+  ].join('\n');
+};
+
 const todayDate = () => {
   const date = new Date();
   const year = date.getFullYear();
@@ -44,10 +56,12 @@ export default function PromotionManager({ products }: { products: Producto[] })
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [operationError, setOperationError] = useState<string | null>(null);
   const savingRef = useRef(false);
 
   const loadPromotions = async () => {
     setLoading(true);
+    setOperationError(null);
     try {
       const [
         { data: promotionRows, error: promotionError },
@@ -75,7 +89,9 @@ export default function PromotionManager({ products }: { products: Producto[] })
       })));
     } catch (error) {
       console.error('Error cargando promociones:', error);
-      toast.error('No se pudieron cargar las promociones. Verificá la migración de promociones.');
+      const errorDetails = formatErrorDetails(error);
+      setOperationError(errorDetails);
+      toast.error(errorDetails);
     } finally {
       setLoading(false);
     }
@@ -134,7 +150,10 @@ export default function PromotionManager({ products }: { products: Producto[] })
   const rollbackPromotion = async (promotionId: number, isNewPromotion: boolean, previousPromotion?: Promocion) => {
     if (isNewPromotion) {
       const { error } = await supabase.from('promos_fijas').delete().eq('id', promotionId);
-      if (error) console.error('Error revirtiendo la promoción nueva:', error);
+      if (error) {
+        console.error('Error revirtiendo la promoción nueva:', error);
+        setOperationError(formatErrorDetails(error));
+      }
       return;
     }
     if (!previousPromotion) {
@@ -150,11 +169,15 @@ export default function PromotionManager({ products }: { products: Producto[] })
       fecha_fin: previousPromotion.fecha_fin,
       activa: previousPromotion.activa,
     }).eq('id', promotionId);
-    if (promotionError) console.error('Error revirtiendo los datos de la promoción:', promotionError);
+    if (promotionError) {
+      console.error('Error revirtiendo los datos de la promoción:', promotionError);
+      setOperationError(formatErrorDetails(promotionError));
+    }
 
     const { error: deleteError } = await supabase.from('promos_fijas_productos').delete().eq('promo_id', promotionId);
     if (deleteError) {
       console.error('Error limpiando productos para revertir la promoción:', deleteError);
+      setOperationError(formatErrorDetails(deleteError));
       return;
     }
 
@@ -165,7 +188,10 @@ export default function PromotionManager({ products }: { products: Producto[] })
         producto_id: item.producto_id,
         cantidad: item.cantidad,
       })));
-      if (error) console.error('Error restaurando productos de la promoción:', error);
+      if (error) {
+        console.error('Error restaurando productos de la promoción:', error);
+        setOperationError(formatErrorDetails(error));
+      }
     }
   };
 
@@ -193,6 +219,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
 
     savingRef.current = true;
     setSaving(true);
+    setOperationError(null);
     try {
       const values = {
         nombre: draft.nombre.trim(),
@@ -214,8 +241,20 @@ export default function PromotionManager({ products }: { products: Producto[] })
       let promotionId: number;
       if (draft.id !== undefined) {
         promotionId = draft.id;
-        const { error } = await supabase.from('promos_fijas').update(values).eq('id', promotionId);
+        const { data: updatedRows, error } = await supabase
+          .from('promos_fijas')
+          .update(values)
+          .eq('id', promotionId)
+          .select('id');
         if (error) throw error;
+        if (updatedRows?.length !== 1) {
+          const message = updatedRows?.length === 0
+            ? 'UPDATE no tocó ninguna fila, posible problema de RLS o id'
+            : `UPDATE devolvió ${updatedRows?.length ?? 0} filas; se esperaba 1.`;
+          setOperationError(message);
+          toast.error(message);
+          return;
+        }
       } else {
         const { data, error } = await supabase.from('promos_fijas').insert(values).select('id').single();
         if (error) throw error;
@@ -238,6 +277,9 @@ export default function PromotionManager({ products }: { products: Producto[] })
           await rollbackPromotion(promotionId, isNewPromotion, previousPromotion);
         } catch (rollbackError) {
           console.error('Error revirtiendo el guardado de la promoción:', rollbackError);
+          setOperationError((current) => current
+            ? `${current}\nError al revertir:\n${formatErrorDetails(rollbackError)}`
+            : formatErrorDetails(rollbackError));
         }
         throw productsError;
       }
@@ -248,7 +290,11 @@ export default function PromotionManager({ products }: { products: Producto[] })
       await loadPromotions();
     } catch (error) {
       console.error('Error guardando promoción:', error);
-      toast.error('No se pudo guardar la promoción.');
+      const errorDetails = formatErrorDetails(error);
+      setOperationError((current) => current
+        ? `${errorDetails}\nError al revertir:\n${current}`
+        : errorDetails);
+      toast.error(errorDetails);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -256,6 +302,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
   };
 
   const togglePromotion = async (promotion: Promocion) => {
+    setOperationError(null);
     try {
       const { error } = await supabase
         .from('promos_fijas')
@@ -265,12 +312,15 @@ export default function PromotionManager({ products }: { products: Producto[] })
       setPromotions((current) => current.map((item) => item.id === promotion.id ? { ...item, activa: !item.activa } : item));
     } catch (error) {
       console.error('Error cambiando estado de promoción:', error);
-      toast.error('No se pudo cambiar el estado de la promoción.');
+      const errorDetails = formatErrorDetails(error);
+      setOperationError(errorDetails);
+      toast.error(errorDetails);
     }
   };
 
   const deletePromotion = async (promotion: Promocion) => {
     setDeletingId(promotion.id);
+    setOperationError(null);
     try {
       const { error } = await supabase.from('promos_fijas').delete().eq('id', promotion.id);
       if (error) throw error;
@@ -279,7 +329,9 @@ export default function PromotionManager({ products }: { products: Producto[] })
       toast.success('Promoción eliminada.');
     } catch (error) {
       console.error('Error eliminando promoción:', error);
-      toast.error('No se pudo eliminar la promoción.');
+      const errorDetails = formatErrorDetails(error);
+      setOperationError(errorDetails);
+      toast.error(errorDetails);
     } finally {
       setDeletingId(null);
     }
@@ -309,6 +361,10 @@ export default function PromotionManager({ products }: { products: Producto[] })
           <Plus className="h-4 w-4" /> Nueva Promoción
         </button>
       </div>
+
+      {operationError ? (
+        <pre role="alert" className="whitespace-pre-wrap break-words rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">{operationError}</pre>
+      ) : null}
 
       {draft ? (
         <form onSubmit={(event) => void savePromotion(event)} className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-4">
