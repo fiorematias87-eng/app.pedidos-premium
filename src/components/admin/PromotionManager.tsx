@@ -48,6 +48,27 @@ const formatPromotionDate = (date: string) => {
   }).replace('.', '');
 };
 
+const normalizeProductLinks = (items: Array<{ producto_id: string; cantidad: string | number }>) =>
+  items
+    .map((item) => ({
+      producto_id: item.producto_id,
+      cantidad: Math.max(1, Math.floor(Number.parseFloat(String(item.cantidad)) || 1)),
+    }))
+    .sort((left, right) => left.producto_id.localeCompare(right.producto_id));
+
+const sameProductLinks = (
+  left: Array<{ producto_id: string; cantidad: string | number }>,
+  right: Array<{ producto_id: string; cantidad: string | number }>
+) => {
+  const normalizedLeft = normalizeProductLinks(left);
+  const normalizedRight = normalizeProductLinks(right);
+  return normalizedLeft.length === normalizedRight.length
+    && normalizedLeft.every((item, index) =>
+      item.producto_id === normalizedRight[index].producto_id
+      && item.cantidad === normalizedRight[index].cantidad
+    );
+};
+
 export default function PromotionManager({ products }: { products: Producto[] }) {
   const [promotions, setPromotions] = useState<Promocion[]>([]);
   const [draft, setDraft] = useState<PromotionDraft | null>(null);
@@ -58,6 +79,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [operationError, setOperationError] = useState<string | null>(null);
   const savingRef = useRef(false);
+  const promotionFormRef = useRef<HTMLFormElement | null>(null);
 
   const loadPromotions = async () => {
     setLoading(true);
@@ -69,14 +91,14 @@ export default function PromotionManager({ products }: { products: Producto[] })
         { data: menuProducts, error: menuProductsError },
       ] = await Promise.all([
         supabase.from('promos_fijas').select('*').order('fecha_creacion', { ascending: false }),
-        supabase.from('promos_fijas_productos').select('promo_id,producto_id,cantidad'),
+        supabase.from('promos_fijas_productos').select('id,promo_id,producto_id,cantidad'),
         supabase.from('productos').select('id,nombre'),
       ]);
       if (promotionError) throw promotionError;
       if (productError) throw productError;
       if (menuProductsError) throw menuProductsError;
 
-      const rows = (productRows || []) as Array<PromocionProducto & { promo_id: number }>;
+      const rows = (productRows || []) as Array<PromocionProducto & { id: number; promo_id: number }>;
       const productsById = new Map(((menuProducts || []) as Array<Pick<Producto, 'id' | 'nombre'>>).map((product) => [product.id, product]));
       setPromotions(((promotionRows || []) as Promocion[]).map((promotion) => ({
         ...promotion,
@@ -147,54 +169,6 @@ export default function PromotionManager({ products }: { products: Producto[] })
     }) : current);
   };
 
-  const rollbackPromotion = async (promotionId: number, isNewPromotion: boolean, previousPromotion?: Promocion) => {
-    if (isNewPromotion) {
-      const { error } = await supabase.from('promos_fijas').delete().eq('id', promotionId);
-      if (error) {
-        console.error('Error revirtiendo la promoción nueva:', error);
-        setOperationError(formatErrorDetails(error));
-      }
-      return;
-    }
-    if (!previousPromotion) {
-      console.error('No se encontró la versión anterior de la promoción para revertirla.');
-      return;
-    }
-
-    const { error: promotionError } = await supabase.from('promos_fijas').update({
-      nombre: previousPromotion.nombre,
-      descripcion: previousPromotion.descripcion,
-      precio: previousPromotion.precio,
-      fecha_inicio: previousPromotion.fecha_inicio,
-      fecha_fin: previousPromotion.fecha_fin,
-      activa: previousPromotion.activa,
-    }).eq('id', promotionId);
-    if (promotionError) {
-      console.error('Error revirtiendo los datos de la promoción:', promotionError);
-      setOperationError(formatErrorDetails(promotionError));
-    }
-
-    const { error: deleteError } = await supabase.from('promos_fijas_productos').delete().eq('promo_id', promotionId);
-    if (deleteError) {
-      console.error('Error limpiando productos para revertir la promoción:', deleteError);
-      setOperationError(formatErrorDetails(deleteError));
-      return;
-    }
-
-    const previousProducts = previousPromotion.productos || [];
-    if (previousProducts.length) {
-      const { error } = await supabase.from('promos_fijas_productos').insert(previousProducts.map((item) => ({
-        promo_id: promotionId,
-        producto_id: item.producto_id,
-        cantidad: item.cantidad,
-      })));
-      if (error) {
-        console.error('Error restaurando productos de la promoción:', error);
-        setOperationError(formatErrorDetails(error));
-      }
-    }
-  };
-
   const savePromotion = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (savingRef.current) return;
@@ -207,7 +181,15 @@ export default function PromotionManager({ products }: { products: Producto[] })
       toast.error('La fecha de fin no puede ser anterior a la fecha de inicio.');
       return;
     }
-    if (!draft.productos.length) {
+    const isNewPromotion = draft.id === undefined;
+    const previousPromotion = isNewPromotion
+      ? undefined
+      : promotions.find((promotion) => promotion.id === draft.id);
+    if (!isNewPromotion && !previousPromotion) {
+      toast.error('No se encontró la promoción original para actualizar.');
+      return;
+    }
+    if (!draft.productos.length && (isNewPromotion || previousPromotion?.productos?.length)) {
       toast.error('Seleccioná al menos un producto existente del menú.');
       return;
     }
@@ -230,14 +212,6 @@ export default function PromotionManager({ products }: { products: Producto[] })
         activa: Boolean(draft.activa),
       };
 
-      const previousPromotion = draft.id
-        ? promotions.find((promotion) => promotion.id === draft.id)
-        : undefined;
-      const isNewPromotion = draft.id === undefined;
-      if (!isNewPromotion && !previousPromotion) {
-        toast.error('No se encontró la promoción original para actualizar.');
-        return;
-      }
       let promotionId: number;
       if (draft.id !== undefined) {
         promotionId = draft.id;
@@ -261,27 +235,45 @@ export default function PromotionManager({ products }: { products: Producto[] })
         promotionId = data.id;
       }
 
-      try {
-        const { error: deleteError } = await supabase.from('promos_fijas_productos').delete().eq('promo_id', promotionId);
-        if (deleteError) throw deleteError;
-        const { error: insertError } = await supabase.from('promos_fijas_productos').insert(
-          draft.productos.map((item) => ({
-            promo_id: Number(promotionId),
-            producto_id: item.producto_id,
-            cantidad: Math.max(1, Math.floor(Number.parseFloat(item.cantidad) || 1)),
-          }))
-        );
-        if (insertError) throw insertError;
-      } catch (productsError) {
-        try {
-          await rollbackPromotion(promotionId, isNewPromotion, previousPromotion);
-        } catch (rollbackError) {
-          console.error('Error revirtiendo el guardado de la promoción:', rollbackError);
-          setOperationError((current) => current
-            ? `${current}\nError al revertir:\n${formatErrorDetails(rollbackError)}`
-            : formatErrorDetails(rollbackError));
+      const previousProducts = previousPromotion?.productos || [];
+      const productLinksChanged = isNewPromotion || !sameProductLinks(draft.productos, previousProducts);
+      if (productLinksChanged) {
+        const rowsToInsert = normalizeProductLinks(draft.productos).map((item) => ({
+          promo_id: promotionId,
+          producto_id: item.producto_id,
+          cantidad: item.cantidad,
+        }));
+
+        if (rowsToInsert.length) {
+          const { error: insertError } = await supabase
+            .from('promos_fijas_productos')
+            .insert(rowsToInsert);
+          if (insertError) {
+            if (isNewPromotion) {
+              const { error: rollbackError } = await supabase
+                .from('promos_fijas')
+                .delete()
+                .eq('id', promotionId);
+              if (rollbackError) {
+                console.error('Error revirtiendo la promoción nueva:', rollbackError);
+                setOperationError(formatErrorDetails(rollbackError));
+              }
+            }
+            throw insertError;
+          }
         }
-        throw productsError;
+
+        const previousProductIds = previousProducts
+          .map((item) => item.id)
+          .filter((id): id is number => typeof id === 'number');
+        if (previousProductIds.length) {
+          const { error: deleteError } = await supabase
+            .from('promos_fijas_productos')
+            .delete()
+            .eq('promo_id', promotionId)
+            .in('id', previousProductIds);
+          if (deleteError) throw deleteError;
+        }
       }
 
       toast.success('Promoción guardada.');
@@ -344,6 +336,15 @@ export default function PromotionManager({ products }: { products: Producto[] })
       productos: (promotion.productos || []).map(({ producto_id, cantidad }) => ({ producto_id, cantidad: String(cantidad) })),
     });
     setProductSearch('');
+    setOperationError(null);
+    window.requestAnimationFrame(() => {
+      promotionFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const cancelEditing = () => {
+    setDraft(null);
+    setOperationError(null);
   };
 
   return (
@@ -355,7 +356,10 @@ export default function PromotionManager({ products }: { products: Producto[] })
         </div>
         <button
           type="button"
-          onClick={() => setDraft(emptyDraft())}
+          onClick={() => {
+            setDraft(emptyDraft());
+            setOperationError(null);
+          }}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300"
         >
           <Plus className="h-4 w-4" /> Nueva Promoción
@@ -367,10 +371,10 @@ export default function PromotionManager({ products }: { products: Producto[] })
       ) : null}
 
       {draft ? (
-        <form onSubmit={(event) => void savePromotion(event)} className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-4">
+        <form ref={promotionFormRef} onSubmit={(event) => void savePromotion(event)} className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-4 pb-28">
           <div className="flex items-center justify-between">
             <h4 className="font-semibold text-white">{draft.id ? 'Editar promoción' : 'Nueva promoción'}</h4>
-            <button type="button" onClick={() => setDraft(null)} aria-label="Cerrar formulario" className="rounded-full p-2 text-slate-400 hover:bg-slate-800">
+            <button type="button" onClick={cancelEditing} aria-label="Cerrar formulario" className="rounded-full p-2 text-slate-400 hover:bg-slate-800">
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -452,9 +456,16 @@ export default function PromotionManager({ products }: { products: Producto[] })
             <input type="checkbox" checked={draft.activa} onChange={(event) => setDraft({ ...draft, activa: event.target.checked })} className="h-4 w-4 accent-emerald-500" />
             Activar promoción
           </label>
-          <button type="submit" disabled={saving} aria-busy={saving} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 disabled:cursor-wait disabled:opacity-60">
-            {saving ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar promoción'}
-          </button>
+          <div className="fixed inset-x-0 bottom-20 z-[60] border-t border-slate-700 bg-slate-950/95 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-2xl backdrop-blur">
+            <div className="mx-auto flex w-full max-w-6xl gap-3">
+              <button type="button" onClick={cancelEditing} disabled={saving} className="min-h-12 flex-1 rounded-xl border border-slate-600 px-4 text-sm font-bold text-slate-200 disabled:opacity-60">
+                Cancelar
+              </button>
+              <button type="submit" disabled={saving} aria-busy={saving} className="inline-flex min-h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 disabled:cursor-wait disabled:opacity-60">
+                {saving ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : draft.id ? 'Guardar cambios' : 'Guardar promoción'}
+              </button>
+            </div>
+          </div>
         </form>
       ) : null}
 
