@@ -29,12 +29,12 @@ type StatusFilter = 'todos' | 'nuevos' | 'cocina' | 'camino' | 'completados';
 type StatusStyle = { label: string; badge: string; card: string; edge: string; surface: string };
 
 const statusStyles: Record<Pedido['estado'], StatusStyle> = {
-  pendiente: { label: 'PENDIENTE', badge: 'bg-orange-600 text-white', card: 'border-amber-400 bg-yellow-100 border-l-orange-600', edge: 'border-l-orange-600', surface: 'bg-yellow-100' },
-  en_preparacion: { label: 'EN COCINA', badge: 'bg-orange-800 text-white', card: 'border-amber-300 bg-yellow-100 border-l-amber-700', edge: 'border-l-amber-700', surface: 'bg-yellow-100' },
-  en_camino: { label: 'EN CAMINO', badge: 'bg-blue-700 text-white', card: 'border-blue-300 bg-blue-50 border-l-blue-700', edge: 'border-l-blue-700', surface: 'bg-blue-50' },
-  completado: { label: 'COMPLETADO', badge: 'bg-green-700 text-white', card: 'border-green-300 bg-green-50 border-l-green-700', edge: 'border-l-green-700', surface: 'bg-green-50' },
-  entregado: { label: 'ENTREGADO', badge: 'bg-green-700 text-white', card: 'border-green-300 bg-green-50 border-l-green-700', edge: 'border-l-green-700', surface: 'bg-green-50' },
-  cancelado: { label: 'CANCELADO', badge: 'bg-red-700 text-white', card: 'border-red-300 bg-red-50 border-l-red-700', edge: 'border-l-red-700', surface: 'bg-red-50' },
+  pendiente: { label: 'PENDIENTE', badge: 'bg-orange-600 text-white', card: 'border-orange-200 bg-white border-l-orange-600', edge: 'border-l-orange-600', surface: 'bg-white' },
+  en_preparacion: { label: 'EN COCINA', badge: 'bg-orange-800 text-white', card: 'border-orange-200 bg-white border-l-orange-800', edge: 'border-l-orange-800', surface: 'bg-white' },
+  en_camino: { label: 'EN CAMINO', badge: 'bg-blue-700 text-white', card: 'border-blue-200 bg-white border-l-blue-700', edge: 'border-l-blue-700', surface: 'bg-white' },
+  completado: { label: 'COMPLETADO', badge: 'bg-green-700 text-white', card: 'border-green-200 bg-white border-l-green-700', edge: 'border-l-green-700', surface: 'bg-white' },
+  entregado: { label: 'ENTREGADO', badge: 'bg-green-700 text-white', card: 'border-green-200 bg-white border-l-green-700', edge: 'border-l-green-700', surface: 'bg-white' },
+  cancelado: { label: 'CANCELADO', badge: 'bg-red-700 text-white', card: 'border-red-200 bg-white border-l-red-700', edge: 'border-l-red-700', surface: 'bg-white' },
 };
 
 const statusFilters: Array<{ key: StatusFilter; label: string }> = [
@@ -242,10 +242,10 @@ export default function KanbanOrders({
   const runPrimaryAction = (order: Pedido) => {
     const action = getNextAction(order);
     if (!action) return;
+    showSentFeedback(order.id);
     if (action.next) {
       void handleAdvanceStatus(order, action.next);
     } else {
-      showSentFeedback(order.id);
       void handleQuickAssign(order);
     }
   };
@@ -292,7 +292,7 @@ export default function KanbanOrders({
         onClick={() => runPrimaryAction(order)}
         animate={showSentFeedbackState ? { scale: [1, 0.95, 1.08, 1] } : { scale: 1 }}
         transition={{ duration: showSentFeedbackState ? 0.45 : 0.18, ease: 'easeOut' }}
-        className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-extrabold text-white transition-colors ${showSentFeedbackState ? 'admin-sent-feedback' : action.tone} ${compact ? 'h-12 w-[4.75rem] min-h-0 flex-col gap-0.5 px-1 text-[10px] leading-tight' : 'w-full sm:text-sm'}`}
+        className={`flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-extrabold text-white transition-colors ${showSentFeedbackState ? 'admin-sent-feedback' : action.tone} ${compact ? 'h-auto w-full flex-col gap-0.5 px-1.5 text-[10px] leading-tight' : 'w-full sm:text-sm'}`}
         aria-label={`${action.label}: ${order.cliente_nombre}`}
         title={action.label}
       >
@@ -391,7 +391,7 @@ export default function KanbanOrders({
                 exit={{ opacity: 0, y: -8 }}
                 className={`overflow-hidden rounded-xl border border-l-[6px] shadow-sm transition-colors duration-700 ease-in-out ${sentFeedbackOrderIds.has(order.id) ? 'admin-sent-feedback-card' : status.card} ${order.estado === 'pendiente' ? 'ring-2 ring-orange-400/40' : ''}`}
               >
-                <div className={`grid min-w-0 items-center ${getNextAction(order) ? 'grid-cols-[minmax(0,1fr)_5rem]' : 'grid-cols-1'}`}>
+                <div className={`grid min-w-0 items-center ${getNextAction(order) ? 'grid-cols-[minmax(0,1fr)_6.25rem]' : 'grid-cols-1'}`}>
                   <button
                     type="button"
                     aria-expanded={isExpanded}

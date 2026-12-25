@@ -883,10 +883,30 @@ export default function AdminPanel() {
   useEffect(() => {
     const audio = new Audio('/sounds/agregar.mp3');
     audio.preload = 'auto';
-    audio.volume = 0.12;
+    audio.volume = 0.5;
+    audio.load();
     statusChangeAudioRef.current = audio;
 
+    const unlockStatusAudio = () => {
+      if (audio.error || audio.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+      audio.muted = true;
+      void audio.play().then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+        window.removeEventListener('pointerdown', unlockStatusAudio);
+        window.removeEventListener('keydown', unlockStatusAudio);
+      }).catch((error: unknown) => {
+        audio.muted = false;
+        console.error('No se pudo habilitar el audio de cambios de estado:', error);
+      });
+    };
+    window.addEventListener('pointerdown', unlockStatusAudio);
+    window.addEventListener('keydown', unlockStatusAudio);
+
     return () => {
+      window.removeEventListener('pointerdown', unlockStatusAudio);
+      window.removeEventListener('keydown', unlockStatusAudio);
       audio.pause();
       statusChangeAudioRef.current = null;
     };
@@ -984,10 +1004,12 @@ export default function AdminPanel() {
   };
 
   const playStatusChangeSound = () => {
+    if (!soundEnabledRef.current) return;
     const audio = statusChangeAudioRef.current;
     if (!audio) return;
     audio.pause();
     audio.currentTime = 0;
+    audio.volume = 0.5;
     void audio.play().catch((error) => {
       console.warn('No se pudo reproducir el sonido del cambio de estado:', error);
     });
@@ -2161,16 +2183,14 @@ export default function AdminPanel() {
   const activeRepartidores = repartidores.filter((driver) => driver.activo !== false && driver.estado !== 'inactivo');
 
   return (
-    <div id="admin-dashboard" className="min-h-dvh w-full min-w-0 overflow-x-hidden bg-[#0f172a] text-slate-100">
+    <div id="admin-dashboard" className="min-h-dvh w-full min-w-0 overflow-x-hidden bg-slate-100 text-slate-900">
       <style>{`
-        #admin-dashboard { color: #f1f5f9; min-width: 0; max-width: 100%; overflow-x: hidden; touch-action: pan-y; }
+        #admin-dashboard { color: #1f2937; min-width: 0; max-width: 100%; overflow-x: hidden; touch-action: pan-y; }
         #admin-dashboard button, #admin-dashboard input, #admin-dashboard textarea, #admin-dashboard select, #admin-dashboard img { max-width: 100%; }
         #admin-dashboard button { min-height: 48px; }
-        #admin-dashboard button[data-compact-action] { min-height: 2rem !important; height: 2rem; }
         #admin-dashboard button[data-variant-toggle] { min-height: 2.5rem !important; height: 2.5rem; }
         #admin-dashboard input:not([type="checkbox"]), #admin-dashboard textarea, #admin-dashboard select { font-size: 16px !important; }
         #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 10rem; }
-        #admin-dashboard [data-primary-action][data-compact-action] { min-height: 3rem !important; height: 3rem; width: 4.75rem; }
         @media (max-width: 1023px) {
         #admin-dashboard { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
         #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 11rem; }
@@ -2273,7 +2293,7 @@ export default function AdminPanel() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:hidden">
-            <article className="min-w-0 rounded-xl border border-orange-200 bg-orange-50 px-2 py-1.5">
+            <article id="admin-mobile-sales" className="min-w-0 rounded-xl border border-orange-200 bg-orange-50 px-2 py-1.5">
               <p className="flex items-center justify-between gap-1 text-[9px] font-bold uppercase tracking-wide text-orange-800">
                 <span>Ventas hoy</span>
                 <span className="shrink-0 normal-case">{pedidosHoy} pedidos</span>
@@ -2627,7 +2647,7 @@ export default function AdminPanel() {
                 </button>
               </div>
             ) : null}
-            <nav aria-label="Navegación principal" className="mx-auto grid max-w-xl grid-cols-4 gap-1">
+            <nav aria-label="Navegación principal" className="mx-auto grid max-w-xl grid-cols-5 gap-1">
               {[
                 { id: 'inicio', label: 'Inicio', icon: Home, target: 'inicio' },
                 { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, target: 'pedidos', section: 'pedidos' },
@@ -2637,6 +2657,19 @@ export default function AdminPanel() {
                   <Icon className="h-4 w-4" />{label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminView('inicio');
+                  setActiveAdminNav('ventas');
+                  setMoreOpen(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                aria-current={activeAdminNav === 'ventas' ? 'page' : undefined}
+                className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-bold ${activeAdminNav === 'ventas' ? 'bg-orange-100 text-orange-800' : 'text-slate-600'}`}
+              >
+                <CircleDollarSign className="h-4 w-4" />Ventas
+              </button>
               <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)} className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-bold ${moreOpen ? 'bg-orange-100 text-orange-800' : 'text-slate-600'}`}>
                 <MoreHorizontal className="h-4 w-4" />Más
               </button>

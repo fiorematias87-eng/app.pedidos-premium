@@ -124,7 +124,7 @@ body {
 }
 
 #admin-dashboard .admin-sent-feedback-card {
-  background-color: rgb(22 163 74 / 18%) !important;
+  background-color: rgb(22 163 74 / 12%) !important;
   border-color: rgb(34 197 94 / 55%) !important;
   border-left-color: #16a34a !important;
 }
@@ -137,11 +137,12 @@ textarea {
 }
 
 #admin-dashboard {
-  --admin-brand: #d4af37;
-  --admin-brand-dark: #b8860b;
-  --admin-ink: #f8fafc;
-  --admin-surface: #111827;
-  --admin-border: #334155;
+  --admin-brand: #f97316;
+  --admin-brand-dark: #ea580c;
+  --admin-ink: #172554;
+  --admin-surface: #fff;
+  --admin-border: #e2e8f0;
+  color: #1f2937;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
@@ -171,12 +172,7 @@ textarea {
 }
 
 #admin-dashboard button:active {
-  transform: scale(0.97);
-}
-
-#admin-dashboard button[class*="border-slate-"],
-#admin-dashboard button[class*="border-gray-"] {
-  border-color: rgb(212 175 55 / 45%) !important;
+  transform: scale(0.95);
 }
 
 #admin-dashboard button:focus-visible,
@@ -184,134 +180,59 @@ textarea {
 #admin-dashboard input:focus-visible,
 #admin-dashboard select:focus-visible,
 #admin-dashboard textarea:focus-visible {
-  outline: 3px solid rgb(212 175 55 / 40%);
+  outline: 3px solid rgb(249 115 22 / 35%);
   outline-offset: 2px;
 }
 
-#admin-dashboard [class~="bg-white"]:not(.admin-qr-surface):not(.print-ticket-container),
-#admin-dashboard [class~="bg-gray-50"],
-#admin-dashboard [class~="bg-slate-50"],
-#admin-dashboard [class~="bg-slate-100"],
-#admin-dashboard [class~="bg-slate-200"],
-#admin-dashboard [class~="bg-orange-50"],
-#admin-dashboard [class~="bg-orange-100"],
-#admin-dashboard [class~="bg-yellow-100"],
-#admin-dashboard [class~="bg-green-50"],
-#admin-dashboard [class~="bg-green-100"],
-#admin-dashboard [class~="bg-blue-50"],
-#admin-dashboard [class~="bg-red-50"],
-#admin-dashboard [class~="bg-red-100"],
-#admin-dashboard [class~="bg-cyan-50"],
-#admin-dashboard [class~="bg-emerald-50"],
-#admin-dashboard [class~="bg-rose-50"],
-#admin-dashboard [class~="bg-rose-100"],
-#admin-dashboard [class~="bg-amber-50"],
-#admin-dashboard [class~="bg-amber-100"],
-#admin-dashboard [class*="bg-white/"],
-#admin-dashboard [class*="bg-orange-50/"],
-#admin-dashboard [class*="bg-yellow-100/"] {
-  background-color: var(--admin-surface) !important;
+#admin-dashboard [class~="bg-slate-950"],
+#admin-dashboard [class*="bg-slate-950/"],
+#admin-dashboard [class~="bg-slate-900"],
+#admin-dashboard [class*="bg-slate-900/"] {
+  background-color: #fff !important;
 }
 
-#admin-dashboard [class~="bg-orange-50"],
-#admin-dashboard [class~="bg-orange-100"],
-#admin-dashboard [class~="bg-yellow-100"] {
-  background-color: rgb(212 175 55 / 10%) !important;
+#admin-dashboard [class~="bg-slate-800"],
+#admin-dashboard [class*="bg-slate-800/"] {
+  background-color: #f8fafc !important;
 }
 
-#admin-dashboard [class~="bg-cyan-500"],
-#admin-dashboard [class~="bg-cyan-600"],
-#admin-dashboard [class~="bg-emerald-500"],
-#admin-dashboard [class~="bg-green-500"],
-#admin-dashboard [class~="bg-green-600"],
-#admin-dashboard [class~="bg-green-700"],
-#admin-dashboard [class~="bg-blue-500"],
-#admin-dashboard [class~="bg-blue-600"],
-#admin-dashboard [class~="bg-blue-700"],
-#admin-dashboard [class~="bg-amber-400"],
-#admin-dashboard [class~="bg-amber-500"],
-#admin-dashboard [class~="bg-yellow-600"],
-#admin-dashboard [class~="bg-orange-600"],
-#admin-dashboard [class~="bg-orange-700"],
-#admin-dashboard [class~="bg-orange-800"] {
-  background-color: var(--admin-brand) !important;
-  color: #0f172a !important;
+#admin-dashboard [class~="bg-slate-700"],
+#admin-dashboard [class*="bg-slate-700/"] {
+  background-color: #f1f5f9 !important;
 }
 
-#admin-dashboard [class*="hover:bg-cyan-"]:hover,
-#admin-dashboard [class*="hover:bg-emerald-"]:hover,
-#admin-dashboard [class*="hover:bg-green-"]:hover,
-#admin-dashboard [class*="hover:bg-blue-"]:hover,
-#admin-dashboard [class*="hover:bg-orange-"]:hover,
-#admin-dashboard [class*="hover:bg-amber-"]:hover,
-#admin-dashboard [class*="hover:bg-yellow-"]:hover {
-  background-color: var(--admin-brand-dark) !important;
-  color: #0f172a !important;
+#admin-dashboard [class~="text-white"]:not(button):not([data-order-status-badge]):not(.admin-sent-feedback):not([class*="bg-orange-"]):not([class*="bg-blue-"]):not([class*="bg-green-"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-amber-"]):not([class*="bg-yellow-"]):not([class*="bg-cyan-"]):not([class*="bg-sky-"]):not([class*="bg-[#"]) {
+  color: #172554;
 }
 
-#admin-dashboard [class~="text-slate-950"],
-#admin-dashboard [class~="text-slate-900"],
-#admin-dashboard [class~="text-black"],
-#admin-dashboard [class~="text-gray-900"] {
-  color: #f8fafc !important;
+#admin-dashboard button[class*="bg-orange-"],
+#admin-dashboard button[class*="bg-blue-"],
+#admin-dashboard button[class*="bg-green-"],
+#admin-dashboard button[class*="bg-emerald-"],
+#admin-dashboard button[class*="bg-cyan-"],
+#admin-dashboard button[class*="bg-red-"],
+#admin-dashboard button[class*="bg-rose-"],
+#admin-dashboard button[class*="bg-amber-"],
+#admin-dashboard button[class*="bg-yellow-"],
+#admin-dashboard [data-order-status-badge] {
+  color: #fff;
 }
 
-#admin-dashboard [class~="text-slate-800"],
-#admin-dashboard [class~="text-slate-700"],
-#admin-dashboard [class~="text-slate-600"],
-#admin-dashboard [class~="text-gray-700"],
-#admin-dashboard [class~="text-gray-600"] {
-  color: #cbd5e1 !important;
-}
-
-#admin-dashboard [class~="text-slate-500"],
-#admin-dashboard [class~="text-gray-500"] {
-  color: #94a3b8 !important;
-}
-
-#admin-dashboard [class*="text-orange-"],
-#admin-dashboard [class*="text-cyan-"],
-#admin-dashboard [class*="text-sky-"],
-#admin-dashboard [class*="text-blue-"],
-#admin-dashboard [class*="text-emerald-"],
-#admin-dashboard [class*="text-green-"],
-#admin-dashboard [class*="text-amber-"],
-#admin-dashboard [class*="text-yellow-"],
-#admin-dashboard [class*="text-brand-"] {
-  color: var(--admin-brand) !important;
-}
-
-#admin-dashboard [class*="text-red-"],
-#admin-dashboard [class*="text-rose-"] {
-  color: #fca5a5 !important;
-}
-
-#admin-dashboard [class*="border-slate-"],
-#admin-dashboard [class*="border-gray-"] {
-  border-color: var(--admin-border) !important;
-}
-
-#admin-dashboard [class*="border-orange-"],
-#admin-dashboard [class*="border-amber-"],
-#admin-dashboard [class*="border-yellow-"] {
-  border-color: rgb(212 175 55 / 35%) !important;
-}
-
-#admin-dashboard [class*="border-l-blue-"],
-#admin-dashboard [class*="border-l-green-"],
-#admin-dashboard [class*="border-l-orange-"],
-#admin-dashboard [class*="border-l-red-"],
-#admin-dashboard [class*="border-l-rose-"],
-#admin-dashboard [class*="border-l-amber-"] {
-  border-left-color: var(--admin-brand) !important;
+#admin-dashboard [class~="text-slate-100"],
+#admin-dashboard [class~="text-slate-200"],
+#admin-dashboard [class~="text-slate-300"],
+#admin-dashboard [class~="text-slate-400"],
+#admin-dashboard [class~="text-gray-300"],
+#admin-dashboard [class~="text-gray-400"] {
+  color: #475569;
 }
 
 #admin-dashboard input:not([type="checkbox"]),
 #admin-dashboard textarea,
 #admin-dashboard select {
   border-color: var(--admin-border) !important;
-  background-color: #0b1220 !important;
-  color: #f8fafc !important;
+  background-color: #fff !important;
+  color: #1f2937 !important;
 }
 
 #admin-dashboard input::placeholder,
@@ -333,8 +254,8 @@ textarea {
 }
 
 @keyframes admin-new-order-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(212 175 55 / 16%); }
-  50% { box-shadow: 0 0 0 8px rgb(212 175 55 / 0%); }
+  0%, 100% { box-shadow: 0 0 0 0 rgb(249 115 22 / 20%); }
+  50% { box-shadow: 0 0 0 8px rgb(249 115 22 / 0%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
