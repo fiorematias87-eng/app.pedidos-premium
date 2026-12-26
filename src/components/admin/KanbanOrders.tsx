@@ -14,6 +14,8 @@ type KanbanOrdersProps = {
   handleQuickAssign: (order: Pedido) => Promise<void>;
   onPrepareTicket: (order: Pedido) => void;
   assigningDriverOrders: Record<string, boolean>;
+  readyToDispatchOrders: Record<string, boolean>;
+  onDispatchOrder: (order: Pedido) => void;
   formatCurrency: (value: number) => string;
   assignDriverSelection: Record<string, string>;
   setAssignDriverSelection: React.Dispatch<React.SetStateAction<Record<string, string>>>;
@@ -76,6 +78,8 @@ function OrderDetails({
   showRestore,
   onPrepareTicket,
   assigningDriverOrders,
+  readyToDispatchOrders,
+  onDispatchOrder,
 }: {
   order: Pedido;
   repartidores: Repartidor[];
@@ -88,6 +92,8 @@ function OrderDetails({
   showRestore: boolean;
   onPrepareTicket: KanbanOrdersProps['onPrepareTicket'];
   assigningDriverOrders: KanbanOrdersProps['assigningDriverOrders'];
+  readyToDispatchOrders: KanbanOrdersProps['readyToDispatchOrders'];
+  onDispatchOrder: KanbanOrdersProps['onDispatchOrder'];
 }) {
   return (
     <div className="space-y-3 border-t border-slate-200 px-3 py-3 text-left sm:px-4">
@@ -160,15 +166,27 @@ function OrderDetails({
       ) : null}
 
       {order.estado === 'en_preparacion' && order.repartidor_id && !assigningDriverOrders[order.id] ? (
-        <button
-          type="button"
-          onClick={() => onPrepareTicket(order)}
-          data-primary-action
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white"
-        >
-          <Printer className="h-4 w-4" />
-          Imprimir ticket
-        </button>
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => onPrepareTicket(order)}
+            data-primary-action
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white"
+          >
+            <Printer className="h-4 w-4" />
+            Imprimir ticket
+          </button>
+          {readyToDispatchOrders[order.id] ? (
+            <button
+              type="button"
+              onClick={() => onDispatchOrder(order)}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-blue-400/60 bg-blue-700 px-4 py-3 text-sm font-extrabold text-white hover:bg-blue-600"
+            >
+              <Truck className="h-4 w-4" />
+              Enviar con delivery
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {order.estado === 'pendiente' || order.estado === 'en_preparacion' ? (
@@ -207,6 +225,8 @@ export default function KanbanOrders({
   handleQuickAssign,
   onPrepareTicket,
   assigningDriverOrders,
+  readyToDispatchOrders,
+  onDispatchOrder,
   formatCurrency,
   assignDriverSelection,
   setAssignDriverSelection,
@@ -303,6 +323,8 @@ export default function KanbanOrders({
       showRestore={order.estado === 'completado' || order.estado === 'entregado'}
       onPrepareTicket={onPrepareTicket}
       assigningDriverOrders={assigningDriverOrders}
+      readyToDispatchOrders={readyToDispatchOrders}
+      onDispatchOrder={onDispatchOrder}
     />
   );
 

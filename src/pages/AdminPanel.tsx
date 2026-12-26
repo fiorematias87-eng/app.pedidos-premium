@@ -787,6 +787,7 @@ export default function AdminPanel() {
   const ordersRef = useRef<Pedido[]>([]);
   const [assignDriverSelection, setAssignDriverSelection] = useState<Record<string, string>>({});
   const [assigningDriverOrders, setAssigningDriverOrders] = useState<Record<string, boolean>>({});
+  const [readyToDispatchOrders, setReadyToDispatchOrders] = useState<Record<string, boolean>>({});
   const [config, setConfig] = useState<TiendaConfig>(initialConfig);
   const [pointsRequiredInput, setPointsRequiredInput] = useState(String(initialConfig.puntos_requeridos));
   const [categories, setCategories] = useState<Categoria[]>([]);
@@ -2055,6 +2056,11 @@ export default function AdminPanel() {
       setOrders((previous) => previous.map((item) => item.id === order.id
         ? { ...item, repartidor_id: repartidorId, repartidor_nombre: driver?.nombre || null, updated_at: new Date().toISOString() }
         : item));
+      setReadyToDispatchOrders((previous) => {
+        const next = { ...previous };
+        delete next[order.id];
+        return next;
+      });
       toast.success('Repartidor asignado. Imprimí el ticket antes de enviarlo.');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
@@ -2074,10 +2080,10 @@ export default function AdminPanel() {
     }
   };
 
-  const handleAssignAndSend = async (order: Pedido, repartidorId: string) => {
+  const handleAssignAndSend = async (order: Pedido, repartidorId: string): Promise<boolean> => {
     if (!repartidorId) {
       toast.error('Elegí un repartidor para enviar el pedido');
-      return;
+      return false;
     }
 
     const driver = repartidores.find((item) => item.id === repartidorId);
@@ -2097,6 +2103,7 @@ export default function AdminPanel() {
         repartidor_id: repartidorId,
       });
       playStatusChangeSound(order.id, 'en_camino');
+      return true;
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
       console.error('Error detallado de Supabase:', error);
@@ -2104,6 +2111,7 @@ export default function AdminPanel() {
       if (original) {
         setOrders((prev) => prev.map((item) => (item.id === order.id ? original : item)));
       }
+      return false;
     }
   };
 
@@ -2134,8 +2142,7 @@ export default function AdminPanel() {
         window.removeEventListener('afterprint', onAfterPrint);
         setPendingTicketDispatch(null);
         setSelectedTicketOrder(null);
-        const driverId = orderToDispatch.repartidor_id;
-        if (driverId) void handleAssignAndSend(orderToDispatch, driverId);
+        setReadyToDispatchOrders((previous) => ({ ...previous, [orderToDispatch.id]: true }));
       };
       window.addEventListener('afterprint', onAfterPrint, { once: true });
       try {
@@ -2154,6 +2161,21 @@ export default function AdminPanel() {
   const openReprintTicket = (order: Pedido) => {
     setPendingTicketDispatch(null);
     setSelectedTicketOrder(order);
+  };
+
+  const handleDispatchOrder = async (order: Pedido) => {
+    const driverId = order.repartidor_id;
+    if (!driverId) {
+      toast.error('Asigná un repartidor antes de enviar el pedido');
+      return;
+    }
+    if (await handleAssignAndSend(order, driverId)) {
+      setReadyToDispatchOrders((previous) => {
+        const next = { ...previous };
+        delete next[order.id];
+        return next;
+      });
+    }
   };
 
   const getAssignedDriverName = (order: Pedido) => {
@@ -2826,7 +2848,7 @@ export default function AdminPanel() {
                 <h2 className="text-xl font-bold text-slate-950 sm:text-2xl">{adminView === 'inicio' ? 'Pedidos en Vivo' : 'Gestión de Pedidos'}</h2>
                 <p className="mt-1 text-sm text-slate-600">{pendingOrdersCount} pedidos nuevos · {pedidosHoy} pedidos hoy · {formatCurrency(ventasHoy)} recaudado</p>
               </div>
-              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignDriver={handleAssignDriver} handleQuickAssign={handleQuickAssign} onPrepareTicket={handlePrepareTicket} assigningDriverOrders={assigningDriverOrders} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} activeDrivers={activeRepartidores} deliveredToday={todayMetrics.entregadosHoy} openingHours={{ opening: config.hora_apertura || '19:30', closing: config.hora_cierre || '23:00' }} focusNewOrdersSignal={ordersFocusSignal} focusOrderId={focusOrderId} ordersLoading={ordersLoading} ordersError={ordersLoadError} onViewHistory={() => { setShowOrdersModal(true); void loadHistory(1); }} onRetryOrders={() => { setOrdersLoading(true); void refreshOrders(); }} />
+              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignDriver={handleAssignDriver} handleQuickAssign={handleQuickAssign} onPrepareTicket={handlePrepareTicket} assigningDriverOrders={assigningDriverOrders} readyToDispatchOrders={readyToDispatchOrders} onDispatchOrder={(order) => void handleDispatchOrder(order)} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} activeDrivers={activeRepartidores} deliveredToday={todayMetrics.entregadosHoy} openingHours={{ opening: config.hora_apertura || '19:30', closing: config.hora_cierre || '23:00' }} focusNewOrdersSignal={ordersFocusSignal} focusOrderId={focusOrderId} ordersLoading={ordersLoading} ordersError={ordersLoadError} onViewHistory={() => { setShowOrdersModal(true); void loadHistory(1); }} onRetryOrders={() => { setOrdersLoading(true); void refreshOrders(); }} />
             </section>
           ) : null}
 
