@@ -17,6 +17,8 @@ type KanbanOrdersProps = {
   setAssignDriverSelection: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   weeklySales: Array<{ date: string; day: string; total: number }>;
   activeDrivers: Repartidor[];
+  deliveredToday: number;
+  openingHours: { opening: string; closing: string };
   focusNewOrdersSignal?: number;
   focusOrderId?: string | null;
   ordersLoading: boolean;
@@ -159,7 +161,7 @@ function OrderDetails({
               void handleAdvanceStatus(order, 'cancelado');
             }
           }}
-          className="min-h-10 rounded-lg border border-red-600 bg-white px-3 py-1.5 text-sm font-bold text-red-700 hover:bg-red-50"
+          className="admin-cancel-action min-h-10 rounded-lg border border-red-600 bg-white px-3 py-1.5 text-sm font-bold text-red-700 hover:bg-red-50"
         >
           Cancelar pedido
         </button>
@@ -190,6 +192,8 @@ export default function KanbanOrders({
   setAssignDriverSelection,
   weeklySales,
   activeDrivers,
+  deliveredToday,
+  openingHours,
   focusNewOrdersSignal = 0,
   focusOrderId = null,
   ordersLoading,
@@ -303,6 +307,18 @@ export default function KanbanOrders({
   };
 
   const maxWeeklySales = Math.max(0, ...weeklySales.map((entry) => entry.total));
+  const chartCoordinates = weeklySales.map((entry, index) => {
+    const x = weeklySales.length > 1 ? (index / (weeklySales.length - 1)) * 680 + 10 : 350;
+    const y = maxWeeklySales ? 170 - (entry.total / maxWeeklySales) * 145 : 170;
+    return `${x},${y}`;
+  });
+  const chartLine = chartCoordinates.join(' ');
+  const chartArea = chartCoordinates.length
+    ? `M ${chartCoordinates[0]} L ${chartCoordinates.slice(1).join(' L ')} L 690,185 L 10,185 Z`
+    : '';
+  const openingHour = Number(openingHours.opening.split(':')[0]);
+  const closingHour = Number(openingHours.closing.split(':')[0]);
+  const hasValidOpeningHours = Number.isInteger(openingHour) && Number.isInteger(closingHour) && openingHour >= 0 && openingHour <= 23 && closingHour > openingHour && closingHour <= 24;
 
   return (
     <div className="space-y-3">
@@ -415,12 +431,52 @@ export default function KanbanOrders({
         </AnimatePresence>
       </div> : null}
 
-      {!ordersLoading && !ordersError && filteredOrders.length > 0 ? <div className="hidden items-start gap-4 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(17rem,0.9fr)]">
-        <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-200 px-4 py-3">
-            <h3 className="text-base font-extrabold text-slate-950">Pedidos en Vivo</h3>
-          </div>
-          {filteredOrders.length ? (
+      {!ordersLoading && !ordersError ? <div className="hidden items-start gap-4 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(17rem,0.9fr)]">
+        <div className="min-w-0 space-y-4">
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-950">Ventas de la semana</h3>
+                <p className="text-xs text-slate-500">Ingresos registrados · lunes a domingo</p>
+              </div>
+              <span className="rounded-full bg-orange-100 px-2 py-1 text-xs font-bold text-orange-800">ARS</span>
+            </div>
+            <div role="img" aria-label="Gráfico de ventas diarias de esta semana" className="min-w-0">
+              <svg viewBox="0 0 700 200" preserveAspectRatio="none" className="h-52 w-full overflow-visible">
+                <defs>
+                  <linearGradient id="weekly-sales-area" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="#d4af37" stopOpacity="0.3" />
+                    <stop offset="100%" stopColor="#d4af37" stopOpacity="0" />
+                  </linearGradient>
+                  <filter id="weekly-sales-glow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="5" result="blur" />
+                    <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+                  </filter>
+                </defs>
+                {[45, 90, 135, 180].map((y) => <line key={y} x1="0" x2="700" y1={y} y2={y} stroke="#2563eb" strokeOpacity="0.24" strokeDasharray="4 7" />)}
+                {chartArea ? <path d={chartArea} fill="url(#weekly-sales-area)" /> : null}
+                {chartLine ? <polyline points={chartLine} fill="none" stroke="#d4af37" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" filter="url(#weekly-sales-glow)" /> : null}
+                {chartCoordinates.map((point, index) => {
+                  const [cx, cy] = point.split(',');
+                  return <circle key={weeklySales[index].date} cx={cx} cy={cy} r="4.5" fill="#f4d675" stroke="#08111f" strokeWidth="2" />;
+                })}
+              </svg>
+              <div className="grid grid-cols-7 gap-1">
+                {weeklySales.map((entry) => (
+                  <div key={entry.date} className="min-w-0 text-center">
+                    <p className="truncate text-[10px] font-semibold capitalize text-slate-400">{entry.day}</p>
+                    <p className="mt-1 truncate text-[10px] font-bold text-slate-200" title={formatCurrency(entry.total)}>{entry.total ? formatCurrency(entry.total) : '—'}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-200 px-4 py-3">
+              <h3 className="text-base font-extrabold text-slate-950">Pedidos en Vivo</h3>
+            </div>
+            {filteredOrders.length ? (
             <table className="w-full table-fixed border-collapse text-left">
               <colgroup>
                 <col className="w-[15%]" />
@@ -468,51 +524,67 @@ export default function KanbanOrders({
                 })}
               </tbody>
             </table>
-          ) : <p className="p-6 text-center text-sm text-slate-600">No hay pedidos para mostrar.</p>}
-        </section>
+            ) : <p className="p-6 text-center text-sm text-slate-600">No hay pedidos para mostrar.</p>}
+          </section>
+        </div>
 
         <aside className="min-w-0 space-y-4">
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-extrabold text-slate-950">Ventas de la semana</h3>
-                <p className="text-xs text-slate-500">Lunes a domingo</p>
-              </div>
-              <span className="rounded-full bg-orange-100 px-2 py-1 text-xs font-bold text-orange-800">ARS</span>
-            </div>
-            <div role="img" aria-label="Gráfico de ventas diarias de esta semana" className="grid h-36 grid-cols-7 gap-2">
-              {weeklySales.map((entry) => (
-                <div key={entry.date} className="flex min-w-0 flex-col items-center justify-end gap-1">
-                  <span className="text-center text-[9px] font-semibold text-slate-700" title={formatCurrency(entry.total)}>{entry.total ? `${Math.round(entry.total / 1000)}k` : '—'}</span>
-                  <div className="flex h-24 w-full items-end rounded-t-md bg-orange-50">
-                    <div className="w-full rounded-t-md bg-orange-500 transition-all" style={{ height: `${maxWeeklySales ? Math.max(5, (entry.total / maxWeeklySales) * 100) : 5}%` }} />
-                  </div>
-                  <span className="text-[9px] font-semibold capitalize text-slate-600">{entry.day}</span>
-                </div>
-              ))}
-            </div>
+          <section className="admin-new-orders-card admin-new-order-panel rounded-2xl border p-5 shadow-lg">
+            <p className="text-xs font-extrabold uppercase tracking-[0.18em]">Nuevos pedidos</p>
+            <p aria-live="polite" className={`mt-2 text-5xl font-black leading-none text-white ${orders.filter((order) => order.estado === 'pendiente').length ? 'admin-new-order-pulse' : ''}`}>
+              {orders.filter((order) => order.estado === 'pendiente').length}
+            </p>
+            <p className="mt-2 text-sm font-medium">Pendientes de atención</p>
+            <button type="button" data-primary-action onClick={() => { setStatusFilter('nuevos'); setSearch(''); }} className="mt-4 flex min-h-12 w-full items-center justify-center rounded-xl px-4 py-3 text-sm font-extrabold text-white">
+              Ver pedidos
+            </button>
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="text-base font-extrabold text-slate-950">Repartidores activos</h3>
-              <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-extrabold text-green-800">{activeDrivers.length}</span>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-950">Horario configurado</h3>
+                <p className="text-xs text-slate-500">Franja diaria del local</p>
+              </div>
+              <Clock3 className="h-4 w-4 text-orange-500" />
+            </div>
+            <div className="grid grid-cols-12 gap-1" role="img" aria-label={`Horario configurado: ${openingHours.opening} a ${openingHours.closing}`}>
+              {Array.from({ length: 24 }, (_, hour) => (
+                <span key={hour} className={`h-4 rounded-sm ${hasValidOpeningHours && hour >= openingHour && hour < closingHour ? 'bg-gradient-to-b from-amber-300 to-amber-600 shadow-[0_0_8px_rgba(212,175,55,0.25)]' : 'bg-slate-800'}`} />
+              ))}
+            </div>
+            <div className="mt-2 flex justify-between text-[10px] font-medium text-slate-400">
+              <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
+            </div>
+            <p className="mt-3 rounded-lg border border-slate-700/80 bg-slate-900/70 px-3 py-2 text-center text-sm font-bold text-slate-200">
+              {openingHours.opening} — {openingHours.closing}
+            </p>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h3 className="text-base font-extrabold text-slate-950">Operación de hoy</h3>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="rounded-xl border border-slate-700 bg-slate-900/70 p-3">
+                <p className="text-[10px] font-bold uppercase text-slate-400">Entregados hoy</p>
+                <p className="mt-1 text-2xl font-black text-white">{deliveredToday}</p>
+              </div>
+              <div className="rounded-xl border border-slate-700 bg-slate-900/70 p-3">
+                <p className="text-[10px] font-bold uppercase text-slate-400">Repartidores activos</p>
+                <p className="mt-1 text-2xl font-black text-white">{activeDrivers.length}</p>
+              </div>
             </div>
             {activeDrivers.length ? (
-              <div className="max-h-56 space-y-2 overflow-y-auto">
+              <div className="mt-3 max-h-40 space-y-2 overflow-y-auto">
                 {activeDrivers.map((driver) => (
                   <div key={driver.id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-900">{driver.nombre}</p>
-                      <p className="truncate text-xs text-slate-600">{driver.telefono || 'Sin teléfono'}</p>
-                    </div>
+                    <p className="truncate text-sm font-bold text-slate-900">{driver.nombre}</p>
                     <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-extrabold text-white ${driver.estado === 'disponible' ? 'bg-green-700' : 'bg-orange-800'}`}>
                       {driver.estado === 'disponible' ? 'DISPONIBLE' : 'OCUPADO'}
                     </span>
                   </div>
                 ))}
               </div>
-            ) : <p className="text-sm text-slate-600">No hay repartidores activos.</p>}
+            ) : <p className="mt-3 text-sm text-slate-500">No hay repartidores activos.</p>}
           </section>
         </aside>
       </div> : null}

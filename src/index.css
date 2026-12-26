@@ -19,6 +19,13 @@ body {
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
 .app-toast {
   box-sizing: border-box;
   display: flex;
@@ -93,63 +100,38 @@ body {
 }
 
 @keyframes app-toast-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-18px) scale(0.97);
-  }
-  75% {
-    opacity: 1;
-    transform: translateY(2px) scale(1.01);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+  from { opacity: 0; transform: translateY(-18px) scale(0.97); }
+  75% { opacity: 1; transform: translateY(2px) scale(1.01); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes app-toast-exit {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
-  }
-}
-
-#admin-dashboard .admin-sent-feedback {
-  background-color: #16a34a !important;
-  color: #fff !important;
-}
-
-#admin-dashboard .admin-sent-feedback-card {
-  background-color: rgb(22 163 74 / 12%) !important;
-  border-color: rgb(34 197 94 / 55%) !important;
-  border-left-color: #16a34a !important;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-6px) scale(0.98); }
 }
 
 #admin-dashboard {
-  --admin-brand: #f97316;
-  --admin-brand-dark: #ea580c;
-  --admin-ink: #172554;
-  --admin-surface: #fff;
-  --admin-border: #e2e8f0;
-  color: #1f2937;
+  --admin-night: #070d17;
+  --admin-surface: #0d1929;
+  --admin-raised: #122238;
+  --admin-border: #26384d;
+  --admin-gold: #d4af37;
+  --admin-gold-bright: #f4d675;
+  --admin-blue: #2563eb;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  background: var(--admin-night);
+  color: #f8fafc;
+  color-scheme: dark;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  touch-action: pan-y;
 }
 
 #admin-dashboard h1,
 #admin-dashboard h2,
 #admin-dashboard h3 {
-  color: var(--admin-ink);
+  color: #f8fafc;
   font-weight: 750;
   letter-spacing: -0.025em;
 }
@@ -158,11 +140,126 @@ textarea {
 #admin-dashboard h2 { font-size: 1.25rem; line-height: 1.35; }
 #admin-dashboard h3 { font-size: 1rem; line-height: 1.4; }
 
-#admin-dashboard [data-price] {
-  color: var(--admin-ink);
-  font-size: 0.95rem;
-  font-weight: 800;
-  white-space: nowrap;
+#admin-dashboard [class~="bg-white"]:not(.print-ticket-container):not(.admin-qr-surface),
+#admin-dashboard [class~="bg-white/95"] {
+  background-color: var(--admin-surface) !important;
+}
+
+#admin-dashboard [class~="bg-slate-50"],
+#admin-dashboard [class~="bg-slate-100"],
+#admin-dashboard [class~="bg-gray-50"] {
+  background-color: #111f32 !important;
+}
+
+#admin-dashboard [class~="bg-slate-200"],
+#admin-dashboard [class~="bg-slate-300"] {
+  background-color: #1b2a3d !important;
+}
+
+#admin-dashboard [class~="bg-slate-900"],
+#admin-dashboard [class*="bg-slate-900/"] {
+  background-color: #0b1524 !important;
+}
+
+#admin-dashboard [class~="bg-slate-950"],
+#admin-dashboard [class*="bg-slate-950/"] {
+  background-color: #070d17 !important;
+}
+
+#admin-dashboard [class~="bg-orange-50"],
+#admin-dashboard [class*="bg-orange-50/"],
+#admin-dashboard [class~="bg-orange-100"],
+#admin-dashboard [class~="bg-amber-50"],
+#admin-dashboard [class~="bg-yellow-50"],
+#admin-dashboard [class~="bg-yellow-100"] {
+  background-color: rgb(212 175 55 / 12%) !important;
+}
+
+#admin-dashboard [class~="bg-sky-50"],
+#admin-dashboard [class~="bg-blue-50"],
+#admin-dashboard [class~="bg-cyan-50"],
+#admin-dashboard [class~="bg-cyan-100"] {
+  background-color: rgb(37 99 235 / 16%) !important;
+}
+
+#admin-dashboard [class~="bg-green-50"],
+#admin-dashboard [class~="bg-green-100"],
+#admin-dashboard [class~="bg-emerald-50"],
+#admin-dashboard [class~="bg-emerald-100"] {
+  background-color: rgb(22 163 74 / 16%) !important;
+}
+
+#admin-dashboard [class~="bg-red-50"],
+#admin-dashboard [class~="bg-rose-50"] {
+  background-color: rgb(220 38 38 / 14%) !important;
+}
+
+#admin-dashboard [class~="text-white"],
+#admin-dashboard [class~="text-black"]:not(.print-ticket-container) {
+  color: #f8fafc !important;
+}
+
+#admin-dashboard [class~="text-slate-950"],
+#admin-dashboard [class~="text-slate-900"],
+#admin-dashboard [class~="text-slate-800"],
+#admin-dashboard [class~="text-gray-950"],
+#admin-dashboard [class~="text-gray-900"] {
+  color: #f1f5f9 !important;
+}
+
+#admin-dashboard [class~="text-slate-700"],
+#admin-dashboard [class~="text-slate-600"],
+#admin-dashboard [class~="text-gray-700"],
+#admin-dashboard [class~="text-gray-600"] {
+  color: #bdc9d8 !important;
+}
+
+#admin-dashboard [class~="text-slate-500"],
+#admin-dashboard [class~="text-slate-400"],
+#admin-dashboard [class~="text-gray-500"],
+#admin-dashboard [class~="text-gray-400"] {
+  color: #8495aa !important;
+}
+
+#admin-dashboard [class~="text-orange-700"],
+#admin-dashboard [class~="text-orange-800"],
+#admin-dashboard [class~="text-amber-700"],
+#admin-dashboard [class~="text-amber-800"] {
+  color: var(--admin-gold-bright) !important;
+}
+
+#admin-dashboard [class~="border-slate-100"],
+#admin-dashboard [class~="border-slate-200"],
+#admin-dashboard [class~="border-slate-300"],
+#admin-dashboard [class~="border-gray-100"],
+#admin-dashboard [class~="border-gray-200"],
+#admin-dashboard [class~="border-gray-300"] {
+  border-color: var(--admin-border) !important;
+}
+
+#admin-dashboard [class~="border-orange-100"],
+#admin-dashboard [class~="border-orange-200"],
+#admin-dashboard [class~="border-orange-300"],
+#admin-dashboard [class~="border-amber-200"] {
+  border-color: rgb(212 175 55 / 35%) !important;
+}
+
+#admin-dashboard input:not([type="checkbox"]),
+#admin-dashboard textarea,
+#admin-dashboard select {
+  border-color: var(--admin-border) !important;
+  background-color: #0b1524 !important;
+  color: #f8fafc !important;
+}
+
+#admin-dashboard input::placeholder,
+#admin-dashboard textarea::placeholder {
+  color: #8495aa !important;
+}
+
+#admin-dashboard option {
+  background: #0b1524;
+  color: #f8fafc;
 }
 
 #admin-dashboard button {
@@ -172,7 +269,41 @@ textarea {
 }
 
 #admin-dashboard button:active {
-  transform: scale(0.95);
+  transform: scale(0.96);
+}
+
+#admin-dashboard button[data-primary-action],
+#admin-dashboard button[data-product-save] {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(255 236 161 / 65%);
+  background: linear-gradient(112deg, #9c7414 0%, #d4af37 36%, #f4d675 52%, #c99d24 72%, #9c7414 100%);
+  background-size: 220% 100%;
+  box-shadow: 0 8px 22px rgb(212 175 55 / 28%), inset 0 1px 0 rgb(255 255 255 / 30%);
+  color: #fff !important;
+  animation: admin-gold-sheen 6s ease-in-out infinite;
+}
+
+#admin-dashboard button[data-primary-action]:hover,
+#admin-dashboard button[data-product-save]:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgb(212 175 55 / 40%), inset 0 1px 0 rgb(255 255 255 / 38%);
+}
+
+#admin-dashboard button[data-primary-action]:active,
+#admin-dashboard button[data-product-save]:active {
+  transform: translateY(1px) scale(0.96);
+}
+
+#admin-dashboard button.admin-cancel-action {
+  border: 1px solid #dc2626 !important;
+  background: #170e18 !important;
+  color: #fca5a5 !important;
+}
+
+#admin-dashboard button.admin-cancel-action:hover {
+  background: #3b1118 !important;
+  box-shadow: 0 0 18px rgb(220 38 38 / 18%);
 }
 
 #admin-dashboard button:focus-visible,
@@ -180,64 +311,59 @@ textarea {
 #admin-dashboard input:focus-visible,
 #admin-dashboard select:focus-visible,
 #admin-dashboard textarea:focus-visible {
-  outline: 3px solid rgb(249 115 22 / 35%);
+  outline: 3px solid rgb(212 175 55 / 42%);
   outline-offset: 2px;
 }
 
-#admin-dashboard [class~="bg-slate-950"],
-#admin-dashboard [class*="bg-slate-950/"],
-#admin-dashboard [class~="bg-slate-900"],
-#admin-dashboard [class*="bg-slate-900/"] {
-  background-color: #fff !important;
+#admin-dashboard .admin-metric-card {
+  border-color: var(--admin-border);
+  background: linear-gradient(145deg, #122238, #0c1727);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 3%), 0 10px 28px rgb(0 0 0 / 18%);
 }
 
-#admin-dashboard [class~="bg-slate-800"],
-#admin-dashboard [class*="bg-slate-800/"] {
-  background-color: #f8fafc !important;
+#admin-dashboard .admin-live-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #60a5fa;
+  font-size: 10px;
+  font-weight: 800;
 }
 
-#admin-dashboard [class~="bg-slate-700"],
-#admin-dashboard [class*="bg-slate-700/"] {
-  background-color: #f1f5f9 !important;
+#admin-dashboard .admin-live-indicator::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3b82f6;
+  box-shadow: 0 0 10px rgb(59 130 246 / 70%);
+  content: '';
 }
 
-#admin-dashboard [class~="text-white"]:not(button):not([data-order-status-badge]):not(.admin-sent-feedback):not([class*="bg-orange-"]):not([class*="bg-blue-"]):not([class*="bg-green-"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not([class*="bg-rose-"]):not([class*="bg-amber-"]):not([class*="bg-yellow-"]):not([class*="bg-cyan-"]):not([class*="bg-sky-"]):not([class*="bg-[#"]) {
-  color: #172554;
-}
-
-#admin-dashboard button[class*="bg-orange-"],
-#admin-dashboard button[class*="bg-blue-"],
-#admin-dashboard button[class*="bg-green-"],
-#admin-dashboard button[class*="bg-emerald-"],
-#admin-dashboard button[class*="bg-cyan-"],
-#admin-dashboard button[class*="bg-red-"],
-#admin-dashboard button[class*="bg-rose-"],
-#admin-dashboard button[class*="bg-amber-"],
-#admin-dashboard button[class*="bg-yellow-"],
-#admin-dashboard [data-order-status-badge] {
+#admin-dashboard .admin-new-orders-card {
+  border-color: rgb(255 225 128 / 75%);
+  background: linear-gradient(145deg, #a67812 0%, #d4af37 47%, #9a6c10 100%);
+  box-shadow: 0 12px 32px rgb(212 175 55 / 24%), inset 0 1px 0 rgb(255 255 255 / 36%);
   color: #fff;
 }
 
-#admin-dashboard [class~="text-slate-100"],
-#admin-dashboard [class~="text-slate-200"],
-#admin-dashboard [class~="text-slate-300"],
-#admin-dashboard [class~="text-slate-400"],
-#admin-dashboard [class~="text-gray-300"],
-#admin-dashboard [class~="text-gray-400"] {
-  color: #475569;
+#admin-dashboard .admin-new-order-panel button[data-primary-action] {
+  background: #101b2b;
+  border-color: rgb(255 255 255 / 35%);
+  box-shadow: 0 8px 18px rgb(45 31 4 / 28%);
+  color: #fff !important;
 }
 
-#admin-dashboard input:not([type="checkbox"]),
-#admin-dashboard textarea,
-#admin-dashboard select {
-  border-color: var(--admin-border) !important;
-  background-color: #fff !important;
-  color: #1f2937 !important;
+#admin-dashboard .admin-sent-feedback {
+  background-color: #16a34a !important;
+  background-image: none !important;
+  color: #fff !important;
+  box-shadow: 0 0 24px rgb(34 197 94 / 32%) !important;
 }
 
-#admin-dashboard input::placeholder,
-#admin-dashboard textarea::placeholder {
-  color: #64748b !important;
+#admin-dashboard .admin-sent-feedback-card {
+  background-color: rgb(22 163 74 / 14%) !important;
+  border-color: rgb(34 197 94 / 55%) !important;
+  border-left-color: #16a34a !important;
 }
 
 #admin-dashboard .admin-qr-surface {
@@ -254,8 +380,30 @@ textarea {
 }
 
 @keyframes admin-new-order-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(249 115 22 / 20%); }
-  50% { box-shadow: 0 0 0 8px rgb(249 115 22 / 0%); }
+  0%, 100% { box-shadow: 0 0 0 0 rgb(212 175 55 / 28%); }
+  50% { box-shadow: 0 0 0 9px rgb(212 175 55 / 0%); }
+}
+
+@keyframes admin-gold-sheen {
+  0%, 70%, 100% { background-position: 100% 0; }
+  35% { background-position: 0 0; }
+}
+
+@media (max-width: 1023px) {
+  #admin-dashboard {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media print {
+  #admin-dashboard .print-ticket-container {
+    background: #fff !important;
+    color: #0f172a !important;
+  }
+
+  #admin-dashboard .print-ticket-container * {
+    color: #0f172a !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -271,19 +419,23 @@ textarea {
 
 .custom-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.8) transparent;
+  scrollbar-color: rgb(132 149 170 / 55%) transparent;
 }
+
 .custom-scrollbar::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgb(132 149 170 / 35%);
   border-radius: 9999px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.6);
+  background: rgb(132 149 170 / 60%);
 }

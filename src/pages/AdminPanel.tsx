@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BellOff, BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Smartphone, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, BellOff, BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Settings, Smartphone, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -69,7 +69,10 @@ const normalizeClientPhone = (value: string) => {
 
 type TodayMetrics = {
   ventasHoy: number;
+  ventasAyer: number;
   pedidosHoy: number;
+  pedidosAyer: number;
+  entregadosHoy: number;
   weeklySales: Array<{ date: string; day: string; total: number }>;
 };
 
@@ -94,11 +97,20 @@ const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'cre
     return `${year}-${month}-${day}`;
   };
   const hoyArgentina = dateKeyInArgentina(new Date());
+  const ayerDate = new Date(`${hoyArgentina}T12:00:00Z`);
+  ayerDate.setUTCDate(ayerDate.getUTCDate() - 1);
+  const ayerArgentina = ayerDate.toISOString().slice(0, 10);
   const pedidosDelDia = pedidos.filter((pedido) => {
     return dateKeyInArgentina(pedido.created_at) === hoyArgentina && pedido.estado !== 'cancelado';
   });
+  const pedidosDelDiaAnterior = pedidos.filter((pedido) => {
+    return dateKeyInArgentina(pedido.created_at) === ayerArgentina && pedido.estado !== 'cancelado';
+  });
   const ventasHoy = pedidosDelDia.reduce((sum, pedido) => sum + Number(pedido.total || 0), 0);
+  const ventasAyer = pedidosDelDiaAnterior.reduce((sum, pedido) => sum + Number(pedido.total || 0), 0);
   const pedidosHoy = pedidosDelDia.length;
+  const pedidosAyer = pedidosDelDiaAnterior.length;
+  const entregadosHoy = pedidosDelDia.filter((pedido) => pedido.estado === 'completado' || pedido.estado === 'entregado').length;
 
   const [year, month, day] = hoyArgentina.split('-').map(Number);
   const todayUtc = new Date(Date.UTC(year, month - 1, day, 12));
@@ -119,7 +131,7 @@ const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'cre
     if (entry) entry.total += Number(pedido.total || 0);
   });
 
-  return { ventasHoy, pedidosHoy, weeklySales };
+  return { ventasHoy, ventasAyer, pedidosHoy, pedidosAyer, entregadosHoy, weeklySales };
 };
 
   
@@ -789,7 +801,6 @@ export default function AdminPanel() {
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersLoadError, setOrdersLoadError] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => window.localStorage.getItem('admin_order_sound_enabled') !== 'false');
-  const [newOrderAlerts, setNewOrderAlerts] = useState<Pedido[]>([]);
   const [testingNotification, setTestingNotification] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [ordersFocusSignal, setOrdersFocusSignal] = useState(0);
@@ -830,9 +841,8 @@ export default function AdminPanel() {
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [showDriverModal, setShowDriverModal] = useState(false);
   const [driverForm, setDriverForm] = useState({ nombre: '', telefono: '', usuario: '', pin: '' });
-  const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, pedidosHoy: 0, weeklySales: [] });
+  const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, ventasAyer: 0, pedidosHoy: 0, pedidosAyer: 0, entregadosHoy: 0, weeklySales: [] });
   const soundEnabledRef = useRef(soundEnabled);
-  const notificationTimers = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     document.title = config.nombre ? `${config.nombre} | Admin` : 'Panel de administración';
@@ -1212,15 +1222,16 @@ export default function AdminPanel() {
         if (payload.eventType === 'INSERT' && (payload.new as Pedido).estado === 'pendiente') {
           const newOrder = payload.new as Pedido;
           if (soundEnabledRef.current) playAttentionTone();
-          setNewOrderAlerts((current) => [...current, newOrder]);
-          const alertTimer = window.setTimeout(() => {
-            setNewOrderAlerts((current) => current.filter((order) => order.id !== newOrder.id));
-            notificationTimers.current.delete(newOrder.id);
-          }, 8000);
-          notificationTimers.current.set(newOrder.id, alertTimer);
-
           const itemSummary = newOrder.items?.map((item) => `${item.nombre} x${item.cantidad || 1}`).join(', ') || 'Pedido sin detalle';
           const notificationTotal = formatCurrency(Number(newOrder.total || 0));
+          toast('Nuevo pedido', {
+            description: `${newOrder.cliente_nombre || 'Cliente'} · ${notificationTotal}`,
+            duration: 3000,
+            action: {
+              label: 'Ver',
+              onClick: () => openOrderInList(newOrder.id),
+            },
+          });
           if ('Notification' in window && Notification.permission === 'granted') {
             void sendOrderNotification({
               customerName: newOrder.cliente_nombre || 'Cliente',
@@ -1284,8 +1295,6 @@ export default function AdminPanel() {
       void supabase.removeChannel(driversChannel);
       void supabase.removeChannel(publicChannel);
       window.removeEventListener('online', handleOnline);
-      notificationTimers.current.forEach((timer) => window.clearTimeout(timer));
-      notificationTimers.current.clear();
     };
   }, []);
 
@@ -1305,8 +1314,7 @@ export default function AdminPanel() {
     });
   };
 
-  const openOrderInList = (orderId: string) => {
-    setNewOrderAlerts((current) => current.filter((order) => order.id !== orderId));
+  function openOrderInList(orderId: string) {
     setAdminView('pedidos');
     setActiveAdminNav('pedidos');
     setFocusOrderId(orderId);
@@ -1314,7 +1322,7 @@ export default function AdminPanel() {
     setExpanded((previous) => ({ ...previous, pedidos: true }));
     setMoreOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }
 
   const sendOrderNotification = async (payload: OrderNotificationPayload & { body?: string }) => {
     const title = 'Nuevo pedido';
@@ -2183,9 +2191,9 @@ export default function AdminPanel() {
   const activeRepartidores = repartidores.filter((driver) => driver.activo !== false && driver.estado !== 'inactivo');
 
   return (
-    <div id="admin-dashboard" className="min-h-dvh w-full min-w-0 overflow-x-hidden bg-slate-100 text-slate-900">
+    <div id="admin-dashboard" className="min-h-dvh w-full min-w-0 overflow-x-hidden bg-slate-950 text-slate-100">
       <style>{`
-        #admin-dashboard { color: #1f2937; min-width: 0; max-width: 100%; overflow-x: hidden; touch-action: pan-y; }
+        #admin-dashboard { color: #f8fafc; min-width: 0; max-width: 100%; overflow-x: hidden; touch-action: pan-y; }
         #admin-dashboard button, #admin-dashboard input, #admin-dashboard textarea, #admin-dashboard select, #admin-dashboard img { max-width: 100%; }
         #admin-dashboard button { min-height: 48px; }
         #admin-dashboard button[data-variant-toggle] { min-height: 2.5rem !important; height: 2.5rem; }
@@ -2220,29 +2228,6 @@ export default function AdminPanel() {
           button, a, input, select, textarea, nav, header, footer, .rounded-[32px], .border, .bg-[#07111f] { display: none !important; }
         }
       `}</style>
-      {newOrderAlerts.length > 0 ? (
-        <div className="fixed right-4 top-4 z-[100] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2" role="region" aria-label="Notificaciones de pedidos nuevos" aria-live="polite">
-          {newOrderAlerts.map((order) => {
-            const itemSummary = order.items?.map((item) => `${item.nombre} x${item.cantidad || 1}`).join(', ') || 'Pedido sin detalle';
-            return (
-              <button
-                key={order.id}
-                type="button"
-                onClick={() => openOrderInList(order.id)}
-                className="flex min-h-0 items-start gap-3 rounded-2xl border border-emerald-700/60 bg-[#075e54] p-4 text-left text-white shadow-2xl transition hover:bg-[#064e46]"
-              >
-                <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-emerald-200" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold">Nuevo pedido</span>
-                  <span className="mt-1 block break-words text-sm text-emerald-50">
-                    {order.cliente_nombre || 'Cliente'} - {itemSummary} - {formatCurrency(Number(order.total || 0))}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
       <div className="w-full max-w-none min-w-0 px-3 py-3 sm:px-6 sm:py-6 lg:py-5 lg:pr-8 lg:pl-64">
         <div className="min-w-0 rounded-3xl border border-orange-100 bg-white p-4 shadow-xl shadow-slate-900/5 sm:rounded-[32px] sm:p-7">
           <div id="admin-home" className="static -mx-4 -mt-4 border-b border-slate-200 bg-white px-3 pb-2 pt-2 sm:-mx-7 sm:-mt-7 sm:px-7 sm:pb-3 sm:pt-5">
@@ -2293,16 +2278,15 @@ export default function AdminPanel() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:hidden">
-            <article id="admin-mobile-sales" className="min-w-0 rounded-xl border border-orange-200 bg-orange-50 px-2 py-1.5">
-              <p className="flex items-center justify-between gap-1 text-[9px] font-bold uppercase tracking-wide text-orange-800">
-                <span>Ventas hoy</span>
-                <span className="shrink-0 normal-case">{pedidosHoy} pedidos</span>
-              </p>
-              <p className="whitespace-nowrap text-[10px] font-semibold leading-tight text-slate-700">{formatCurrency(ventasHoy)} recaudado</p>
+            <article id="admin-mobile-sales" className="min-w-0 rounded-2xl border border-amber-400/40 bg-slate-900 px-3 py-3">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Ventas hoy</p>
+              <p className="mt-1 truncate text-lg font-black leading-tight text-white">{formatCurrency(ventasHoy)}</p>
+              <p className="mt-1 text-[10px] font-semibold text-slate-400">{pedidosHoy} pedidos</p>
             </article>
-            <article className={`flex min-w-0 items-center justify-between rounded-xl border px-2 py-1.5 ${pendingOrdersCount ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-slate-50'}`}>
-              <p className="text-[9px] font-bold uppercase tracking-wide text-slate-700">Nuevos</p>
-              <p aria-live="polite" className={`text-2xl font-black leading-none ${pendingOrdersCount ? 'admin-new-order-pulse rounded-lg text-orange-700' : 'text-slate-700'}`}>{pendingOrdersCount}</p>
+            <article className={`admin-new-orders-card flex min-w-0 flex-col justify-between rounded-2xl border px-3 py-3 ${pendingOrdersCount ? 'admin-new-order-pulse' : ''}`}>
+              <p className="text-[10px] font-extrabold uppercase tracking-wide">Nuevos pedidos</p>
+              <p aria-live="polite" className="mt-1 text-3xl font-black leading-none text-white">{pendingOrdersCount}</p>
+              <span className="mt-1 text-[10px] font-semibold">Requieren atención</span>
             </article>
             <button
               type="button"
@@ -2315,22 +2299,30 @@ export default function AdminPanel() {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               data-primary-action
-              className="col-span-2 flex min-h-10 items-center justify-center gap-2 rounded-xl bg-orange-700 px-3 py-1 text-xs font-extrabold text-white shadow-sm transition hover:bg-orange-800"
+              className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-orange-700 px-3 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-orange-800"
             >
               <ClipboardList className="h-4 w-4" />
-              VER PEDIDOS NUEVOS
+              ATENDER PEDIDOS NUEVOS
             </button>
           </div>
-          <section aria-label="Resumen operativo" className="hidden grid-cols-2 gap-3 sm:grid xl:grid-cols-4">
+          <section aria-label="Resumen operativo" className="mt-4 hidden grid-cols-3 gap-3 sm:grid">
             {[
-              { label: 'Pedidos Hoy', value: todayMetrics.pedidosHoy, tone: 'border-slate-200 bg-slate-50 text-slate-700' },
-              { label: 'Ventas Hoy', value: formatCurrency(todayMetrics.ventasHoy), tone: 'border-orange-200 bg-orange-50 text-orange-800' },
-              { label: 'Repartidores Activos', value: activeRepartidores.length, tone: 'border-slate-200 bg-slate-50 text-slate-700' },
-              { label: 'En Camino', value: orders.filter((order) => order.estado === 'en_camino').length, tone: 'border-orange-200 bg-orange-50 text-orange-800' },
+              { label: 'Ventas hoy', value: formatCurrency(todayMetrics.ventasHoy), delta: todayMetrics.ventasHoy - todayMetrics.ventasAyer },
+              { label: 'Pedidos hoy', value: todayMetrics.pedidosHoy, delta: todayMetrics.pedidosHoy - todayMetrics.pedidosAyer },
+              { label: 'Pedidos en curso', value: orders.filter((order) => order.estado === 'en_preparacion' || order.estado === 'en_camino').length, delta: null },
             ].map((metric) => (
-              <article key={metric.label} className={`min-w-0 rounded-2xl border px-4 py-3 ${metric.tone}`}>
-                <p className="text-xs font-bold uppercase tracking-wide">{metric.label}</p>
-                <p className="mt-1 truncate text-2xl font-black leading-tight text-slate-950">{metric.value}</p>
+              <article key={metric.label} className="admin-metric-card min-w-0 rounded-2xl border px-4 py-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wide">{metric.label}</p>
+                  {metric.delta === null ? <span className="admin-live-indicator">EN VIVO</span> : (
+                    <span className={`flex items-center gap-0.5 text-xs font-bold ${metric.delta > 0 ? 'text-emerald-400' : metric.delta < 0 ? 'text-rose-400' : 'text-slate-400'}`}>
+                      {metric.delta > 0 ? <ArrowUpRight className="h-4 w-4" /> : metric.delta < 0 ? <ArrowDownRight className="h-4 w-4" /> : null}
+                      {metric.delta > 0 ? '+' : ''}{metric.label === 'Ventas hoy' ? formatCurrency(metric.delta) : metric.delta}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-2 truncate text-3xl font-black leading-tight text-white sm:text-4xl">{metric.value}</p>
+                {metric.delta !== null ? <p className="mt-1 text-xs text-slate-400">vs. ayer</p> : null}
               </article>
             ))}
           </section>
@@ -2604,14 +2596,18 @@ export default function AdminPanel() {
                 { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, target: 'pedidos', section: 'pedidos' },
                 { id: 'productos', label: 'Productos', icon: PackageCheck, target: 'productos', section: 'productos' },
                 { id: 'repartidores', label: 'Repartidores', icon: Truck, target: 'repartidores' },
-                { id: 'puntos', label: 'Juegos y Promociones', icon: Sparkles, target: 'puntos', section: 'puntos' },
-                { id: 'datos-local', label: 'Datos del local', icon: Landmark, target: 'datos-local' },
-                { id: 'categorias', label: 'Categorías', icon: Tags, target: 'categorias', section: 'categorias' },
-              ].map(({ id, label, icon: Icon, target, section }) => (
+                { id: 'puntos', label: 'Club de Puntos', icon: Sparkles, target: 'puntos', section: 'puntos' },
+                { id: 'pagos', label: 'Pagos', icon: CircleDollarSign, target: 'datos-local', tab: 'pagos' as const },
+                { id: 'horarios', label: 'Horarios', icon: Clock3, target: 'datos-local', tab: 'horarios' as const },
+                { id: 'ajustes', label: 'Ajustes', icon: Settings, target: 'datos-local', tab: 'datos' as const },
+              ].map(({ id, label, icon: Icon, target, section, tab }) => (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => navigateAdminSection(target, section, id)}
+                  onClick={() => {
+                    if (tab) setLocalDataTab(tab);
+                    navigateAdminSection(target, section, id);
+                  }}
                   aria-current={activeAdminNav === id ? 'page' : undefined}
                   className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition ${activeAdminNav === id ? 'bg-orange-100 text-orange-800' : 'text-slate-700 hover:bg-slate-100'}`}
                 >
@@ -2620,6 +2616,10 @@ export default function AdminPanel() {
                   {id === 'pedidos' && pendingOrdersCount > 0 ? <span className="ml-auto rounded-full bg-red-700 px-2 py-0.5 text-xs font-extrabold text-white">{pendingOrdersCount}</span> : null}
                 </button>
               ))}
+              <div className="my-3 border-t border-slate-800" />
+              <button type="button" onClick={() => navigateAdminSection('categorias', 'categorias', 'categorias')} aria-current={activeAdminNav === 'categorias' ? 'page' : undefined} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition ${activeAdminNav === 'categorias' ? 'bg-orange-100 text-orange-800' : 'text-slate-700 hover:bg-slate-100'}`}>
+                <Tags className="h-4 w-4 shrink-0" />Categorías
+              </button>
             </nav>
             <button type="button" onClick={() => void handleLogout()} className="m-3 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-red-700 hover:bg-red-50">
               <LogOut className="h-4 w-4" />Cerrar sesión
@@ -2631,11 +2631,13 @@ export default function AdminPanel() {
               <div className="absolute inset-x-2 bottom-full mb-2 max-h-[65vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
                 {[
                   { id: 'repartidores', label: 'Repartidores y delivery', icon: Truck, target: 'repartidores' },
-                  { id: 'puntos', label: 'Juegos y Promociones', icon: Sparkles, target: 'puntos', section: 'puntos' },
-                  { id: 'datos-local', label: 'Datos del local', icon: Landmark, target: 'datos-local' },
+                  { id: 'puntos', label: 'Club de Puntos', icon: Sparkles, target: 'puntos', section: 'puntos' },
+                  { id: 'pagos', label: 'Pagos', icon: CircleDollarSign, target: 'datos-local', tab: 'pagos' as const },
+                  { id: 'horarios', label: 'Horarios', icon: Clock3, target: 'datos-local', tab: 'horarios' as const },
+                  { id: 'ajustes', label: 'Ajustes e información del local', icon: Landmark, target: 'datos-local', tab: 'datos' as const },
                   { id: 'categorias', label: 'Categorías', icon: Tags, target: 'categorias', section: 'categorias' },
-                ].map(({ id, label, icon: Icon, target, section }) => (
-                  <button key={id} type="button" onClick={() => navigateAdminSection(target, section, id)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-orange-50">
+                ].map(({ id, label, icon: Icon, target, section, tab }) => (
+                  <button key={id} type="button" onClick={() => { if (tab) setLocalDataTab(tab); navigateAdminSection(target, section, id); }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-orange-50">
                     <Icon className="h-4 w-4 text-slate-600" />{label}
                   </button>
                 ))}
@@ -2682,7 +2684,7 @@ export default function AdminPanel() {
                 <h2 className="text-xl font-bold text-slate-950 sm:text-2xl">{adminView === 'inicio' ? 'Pedidos en Vivo' : 'Gestión de Pedidos'}</h2>
                 <p className="mt-1 text-sm text-slate-600">{pendingOrdersCount} pedidos nuevos · {pedidosHoy} pedidos hoy · {formatCurrency(ventasHoy)} recaudado</p>
               </div>
-              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} weeklySales={todayMetrics.weeklySales} activeDrivers={activeRepartidores} focusNewOrdersSignal={ordersFocusSignal} focusOrderId={focusOrderId} ordersLoading={ordersLoading} ordersError={ordersLoadError} onViewHistory={() => { setShowOrdersModal(true); void loadHistory(1); }} onRetryOrders={() => { setOrdersLoading(true); void refreshOrders(); }} />
+              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} weeklySales={todayMetrics.weeklySales} activeDrivers={activeRepartidores} deliveredToday={todayMetrics.entregadosHoy} openingHours={{ opening: config.hora_apertura || '19:30', closing: config.hora_cierre || '23:00' }} focusNewOrdersSignal={ordersFocusSignal} focusOrderId={focusOrderId} ordersLoading={ordersLoading} ordersError={ordersLoadError} onViewHistory={() => { setShowOrdersModal(true); void loadHistory(1); }} onRetryOrders={() => { setOrdersLoading(true); void refreshOrders(); }} />
             </section>
           ) : null}
 
