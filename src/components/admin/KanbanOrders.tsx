@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, ChevronDown, Clock3, Inbox, MapPin, Search, Truck } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronDown, Clock3, Inbox, MapPin, Printer, Search, Truck } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Pedido, Repartidor } from '../../types/delivery';
 import { calculateCashChange, parseNumericAmount } from '../../utils/formatters';
@@ -10,12 +10,13 @@ type KanbanOrdersProps = {
   getTimeElapsed: (createdAt: string) => string;
   getAssignedDriverName: (order: Pedido) => string;
   handleAdvanceStatus: (order: Pedido, nextState: Pedido['estado']) => Promise<void>;
-  handleAssignAndSend: (order: Pedido, driverId: string) => Promise<void>;
+  handleAssignDriver: (order: Pedido, driverId: string) => Promise<void>;
   handleQuickAssign: (order: Pedido) => Promise<void>;
+  onPrepareTicket: (order: Pedido) => void;
+  assigningDriverOrders: Record<string, boolean>;
   formatCurrency: (value: number) => string;
   assignDriverSelection: Record<string, string>;
   setAssignDriverSelection: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  weeklySales: Array<{ date: string; day: string; total: number }>;
   activeDrivers: Repartidor[];
   deliveredToday: number;
   openingHours: { opening: string; closing: string };
@@ -40,11 +41,11 @@ const statusStyles: Record<Pedido['estado'], StatusStyle> = {
 };
 
 const statusFilters: Array<{ key: StatusFilter; label: string }> = [
-  { key: 'todos', label: 'Todos' },
   { key: 'nuevos', label: 'Nuevos' },
   { key: 'cocina', label: 'En Cocina' },
   { key: 'camino', label: 'En Camino' },
   { key: 'completados', label: 'Completados' },
+  { key: 'todos', label: 'Todos' },
 ];
 
 const filterOrdersByStatus = (order: Pedido, filter: StatusFilter) => {
@@ -58,7 +59,7 @@ const filterOrdersByStatus = (order: Pedido, filter: StatusFilter) => {
 
 const getNextAction = (order: Pedido) => {
   if (order.estado === 'pendiente') return { label: 'ACEPTAR', icon: ArrowRight, tone: 'bg-green-700 hover:bg-green-800', next: 'en_preparacion' as const };
-  if (order.estado === 'en_preparacion') return { label: 'MARCAR ENVIADO', icon: Truck, tone: 'bg-blue-700 hover:bg-blue-800', next: null };
+  if (order.estado === 'en_preparacion') return { label: 'ASIGNAR DELIVERY', icon: Truck, tone: 'bg-blue-700 hover:bg-blue-800', next: null };
   if (order.estado === 'en_camino') return { label: 'MARCAR ENTREGADO', icon: CheckCircle2, tone: 'bg-green-700 hover:bg-green-800', next: 'entregado' as const };
   return null;
 };
@@ -69,20 +70,24 @@ function OrderDetails({
   selectedDriver,
   getAssignedDriverName,
   handleAdvanceStatus,
-  handleAssignAndSend,
+  handleAssignDriver,
   setAssignDriverSelection,
   formatCurrency,
   showRestore,
+  onPrepareTicket,
+  assigningDriverOrders,
 }: {
   order: Pedido;
   repartidores: Repartidor[];
   selectedDriver: string;
   getAssignedDriverName: (order: Pedido) => string;
+  handleAssignDriver: KanbanOrdersProps['handleAssignDriver'];
   handleAdvanceStatus: KanbanOrdersProps['handleAdvanceStatus'];
-  handleAssignAndSend: KanbanOrdersProps['handleAssignAndSend'];
   setAssignDriverSelection: KanbanOrdersProps['setAssignDriverSelection'];
   formatCurrency: KanbanOrdersProps['formatCurrency'];
   showRestore: boolean;
+  onPrepareTicket: KanbanOrdersProps['onPrepareTicket'];
+  assigningDriverOrders: KanbanOrdersProps['assigningDriverOrders'];
 }) {
   return (
     <div className="space-y-3 border-t border-slate-200 px-3 py-3 text-left sm:px-4">
@@ -140,10 +145,11 @@ function OrderDetails({
           Asignar repartidor
           <select
             value={selectedDriver}
+            disabled={assigningDriverOrders[order.id]}
             onChange={(event) => {
               const value = event.target.value;
               setAssignDriverSelection((previous) => ({ ...previous, [order.id]: value }));
-              if (value) void handleAssignAndSend(order, value);
+              if (value) void handleAssignDriver(order, value);
             }}
             className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
           >
@@ -151,6 +157,18 @@ function OrderDetails({
             {repartidores.map((driver) => <option key={driver.id} value={driver.id}>{driver.nombre}</option>)}
           </select>
         </label>
+      ) : null}
+
+      {order.estado === 'en_preparacion' && order.repartidor_id && !assigningDriverOrders[order.id] ? (
+        <button
+          type="button"
+          onClick={() => onPrepareTicket(order)}
+          data-primary-action
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white"
+        >
+          <Printer className="h-4 w-4" />
+          Imprimir ticket
+        </button>
       ) : null}
 
       {order.estado === 'pendiente' || order.estado === 'en_preparacion' ? (
@@ -185,12 +203,13 @@ export default function KanbanOrders({
   getTimeElapsed,
   getAssignedDriverName,
   handleAdvanceStatus,
-  handleAssignAndSend,
+  handleAssignDriver,
   handleQuickAssign,
+  onPrepareTicket,
+  assigningDriverOrders,
   formatCurrency,
   assignDriverSelection,
   setAssignDriverSelection,
-  weeklySales,
   activeDrivers,
   deliveredToday,
   openingHours,
@@ -250,6 +269,7 @@ export default function KanbanOrders({
     if (action.next) {
       void handleAdvanceStatus(order, action.next);
     } else {
+      setExpandedOrderId(order.id);
       void handleQuickAssign(order);
     }
   };
@@ -274,13 +294,15 @@ export default function KanbanOrders({
     <OrderDetails
       order={order}
       repartidores={repartidores}
-      selectedDriver={order.repartidor_id || assignDriverSelection[order.id] || ''}
+      selectedDriver={assignDriverSelection[order.id] || order.repartidor_id || ''}
       getAssignedDriverName={getAssignedDriverName}
       handleAdvanceStatus={handleAdvanceStatus}
-      handleAssignAndSend={handleAssignAndSend}
+      handleAssignDriver={handleAssignDriver}
       setAssignDriverSelection={setAssignDriverSelection}
       formatCurrency={formatCurrency}
       showRestore={order.estado === 'completado' || order.estado === 'entregado'}
+      onPrepareTicket={onPrepareTicket}
+      assigningDriverOrders={assigningDriverOrders}
     />
   );
 
@@ -306,16 +328,6 @@ export default function KanbanOrders({
     );
   };
 
-  const maxWeeklySales = Math.max(0, ...weeklySales.map((entry) => entry.total));
-  const chartCoordinates = weeklySales.map((entry, index) => {
-    const x = weeklySales.length > 1 ? (index / (weeklySales.length - 1)) * 680 + 10 : 350;
-    const y = maxWeeklySales ? 170 - (entry.total / maxWeeklySales) * 145 : 170;
-    return `${x},${y}`;
-  });
-  const chartLine = chartCoordinates.join(' ');
-  const chartArea = chartCoordinates.length
-    ? `M ${chartCoordinates[0]} L ${chartCoordinates.slice(1).join(' L ')} L 690,185 L 10,185 Z`
-    : '';
   const openingHour = Number(openingHours.opening.split(':')[0]);
   const closingHour = Number(openingHours.closing.split(':')[0]);
   const hasValidOpeningHours = Number.isInteger(openingHour) && Number.isInteger(closingHour) && openingHour >= 0 && openingHour <= 23 && closingHour > openingHour && closingHour <= 24;
@@ -338,7 +350,7 @@ export default function KanbanOrders({
           {statusFilters.map((filter) => {
             const count = orders.filter((order) => filterOrdersByStatus(order, filter.key)).length;
             const active = statusFilter === filter.key;
-            const style = filter.key === 'nuevos' ? 'bg-orange-600' : filter.key === 'cocina' ? 'bg-orange-800' : filter.key === 'camino' ? 'bg-blue-700' : filter.key === 'completados' ? 'bg-green-700' : 'bg-slate-700';
+            const style = filter.key === 'nuevos' ? 'bg-amber-500' : filter.key === 'cocina' ? 'bg-amber-800' : filter.key === 'camino' ? 'bg-blue-700' : filter.key === 'completados' ? 'bg-green-700' : 'bg-slate-700';
             return (
               <button
                 key={filter.key}
@@ -405,7 +417,7 @@ export default function KanbanOrders({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
-                className={`overflow-hidden rounded-xl border border-l-[6px] shadow-sm transition-colors duration-700 ease-in-out ${sentFeedbackOrderIds.has(order.id) ? 'admin-sent-feedback-card' : status.card} ${order.estado === 'pendiente' ? 'ring-2 ring-orange-400/40' : ''}`}
+                className={`overflow-hidden rounded-xl border border-l-[6px] shadow-sm transition-colors duration-700 ease-in-out ${sentFeedbackOrderIds.has(order.id) ? 'admin-sent-feedback-card' : status.card} ${order.estado === 'pendiente' ? 'admin-new-order-card ring-2 ring-amber-300/70' : ''}`}
               >
                 <div className={`grid min-w-0 items-center ${getNextAction(order) ? 'grid-cols-[minmax(0,1fr)_6.25rem]' : 'grid-cols-1'}`}>
                   <button
@@ -433,45 +445,6 @@ export default function KanbanOrders({
 
       {!ordersLoading && !ordersError ? <div className="hidden items-start gap-4 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(17rem,0.9fr)]">
         <div className="min-w-0 space-y-4">
-          <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-extrabold text-slate-950">Ventas de la semana</h3>
-                <p className="text-xs text-slate-500">Ingresos registrados · lunes a domingo</p>
-              </div>
-              <span className="rounded-full bg-orange-100 px-2 py-1 text-xs font-bold text-orange-800">ARS</span>
-            </div>
-            <div role="img" aria-label="Gráfico de ventas diarias de esta semana" className="min-w-0">
-              <svg viewBox="0 0 700 200" preserveAspectRatio="none" className="h-52 w-full overflow-visible">
-                <defs>
-                  <linearGradient id="weekly-sales-area" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="#d4af37" stopOpacity="0.3" />
-                    <stop offset="100%" stopColor="#d4af37" stopOpacity="0" />
-                  </linearGradient>
-                  <filter id="weekly-sales-glow" x="-30%" y="-30%" width="160%" height="160%">
-                    <feGaussianBlur stdDeviation="5" result="blur" />
-                    <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-                  </filter>
-                </defs>
-                {[45, 90, 135, 180].map((y) => <line key={y} x1="0" x2="700" y1={y} y2={y} stroke="#2563eb" strokeOpacity="0.24" strokeDasharray="4 7" />)}
-                {chartArea ? <path d={chartArea} fill="url(#weekly-sales-area)" /> : null}
-                {chartLine ? <polyline points={chartLine} fill="none" stroke="#d4af37" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" filter="url(#weekly-sales-glow)" /> : null}
-                {chartCoordinates.map((point, index) => {
-                  const [cx, cy] = point.split(',');
-                  return <circle key={weeklySales[index].date} cx={cx} cy={cy} r="4.5" fill="#f4d675" stroke="#08111f" strokeWidth="2" />;
-                })}
-              </svg>
-              <div className="grid grid-cols-7 gap-1">
-                {weeklySales.map((entry) => (
-                  <div key={entry.date} className="min-w-0 text-center">
-                    <p className="truncate text-[10px] font-semibold capitalize text-slate-400">{entry.day}</p>
-                    <p className="mt-1 truncate text-[10px] font-bold text-slate-200" title={formatCurrency(entry.total)}>{entry.total ? formatCurrency(entry.total) : '—'}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
-
           <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-200 px-4 py-3">
               <h3 className="text-base font-extrabold text-slate-950">Pedidos en Vivo</h3>
@@ -500,8 +473,8 @@ export default function KanbanOrders({
                   const expanded = expandedOrderId === order.id;
                   return (
                     <React.Fragment key={order.id}>
-                      <tr className={`border-b border-slate-200 ${order.estado === 'pendiente' ? 'ring-1 ring-inset ring-orange-400/40' : ''}`}>
-                        <td className={`border-l-[6px] px-2 py-2 transition-colors duration-700 ease-in-out ${sentFeedbackOrderIds.has(order.id) ? 'admin-sent-feedback-card' : `${status.edge} ${status.surface}`}`}>
+                      <tr className={`border-b border-slate-200 ${order.estado === 'pendiente' ? 'admin-new-order-card ring-1 ring-inset ring-amber-300/70' : ''}`}>
+                        <td className={`border-l-[6px] px-2 py-2 transition-colors duration-700 ease-in-out ${sentFeedbackOrderIds.has(order.id) ? 'admin-sent-feedback-card' : `${status.edge} ${status.surface}`} ${order.estado === 'pendiente' ? 'admin-new-order-card' : ''}`}>
                           <button type="button" aria-expanded={expanded} onClick={() => setExpandedOrderId(expanded ? null : order.id)} className="flex min-h-0 w-full items-center gap-1 text-left">
                             <span className="truncate text-[11px] font-extrabold text-slate-900">#{order.id.slice(0, 6)}</span>
                             <ChevronDown className={`h-3 w-3 shrink-0 text-slate-600 transition ${expanded ? 'rotate-180' : ''}`} />

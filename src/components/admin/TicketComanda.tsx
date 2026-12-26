@@ -8,18 +8,23 @@ type TicketComandaProps = {
 
 export default function TicketComanda({ order, config }: TicketComandaProps) {
   const createdAt = new Date(order.created_at);
-  const formattedTime = createdAt.toLocaleTimeString('es-AR', {
+  const formattedTime = createdAt.toLocaleString('es-AR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit',
   });
+  const paymentMethod = order.metodo_pago
+    ? order.metodo_pago.charAt(0).toUpperCase() + order.metodo_pago.slice(1).replace(/_/g, ' ')
+    : 'Sin especificar';
 
   return (
     <div className="ticket-print">
       <div className="ticket-header">
         <div className="ticket-title">{config?.nombre || 'Local de Pedidos'}</div>
-        <div className="ticket-subtitle">COMANDA DE COCINA</div>
-        <div className="ticket-meta">Pedido #{order.id?.slice(0, 8)} · {formattedTime}</div>
+        <div className="ticket-subtitle">Pedido #{order.id?.slice(0, 8)}</div>
+        <div className="ticket-meta">{formattedTime}</div>
       </div>
 
       <div className="ticket-section">
@@ -56,7 +61,7 @@ export default function TicketComanda({ order, config }: TicketComandaProps) {
       <div className="ticket-divider" />
 
       <div className="ticket-footer">
-        <div className="ticket-row"><span>Método de pago:</span><span>{order.metodo_pago === 'efectivo' ? 'Efectivo' : 'Transferencia'}</span></div>
+        <div className="ticket-row"><span>Forma de pago:</span><span>{paymentMethod}</span></div>
         <div className="ticket-row ticket-total"><span>Total:</span><span>${order.total}</span></div>
       </div>
     </div>

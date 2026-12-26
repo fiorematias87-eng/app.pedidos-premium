@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, BellOff, BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Settings, Smartphone, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, BellOff, BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Printer, Settings, Smartphone, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -106,8 +106,10 @@ const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'cre
   const pedidosDelDiaAnterior = pedidos.filter((pedido) => {
     return dateKeyInArgentina(pedido.created_at) === ayerArgentina && pedido.estado !== 'cancelado';
   });
-  const ventasHoy = pedidosDelDia.reduce((sum, pedido) => sum + Number(pedido.total || 0), 0);
-  const ventasAyer = pedidosDelDiaAnterior.reduce((sum, pedido) => sum + Number(pedido.total || 0), 0);
+  const ventasCompletadasHoy = pedidosDelDia.filter((pedido) => pedido.estado === 'completado' || pedido.estado === 'entregado');
+  const ventasCompletadasAyer = pedidosDelDiaAnterior.filter((pedido) => pedido.estado === 'completado' || pedido.estado === 'entregado');
+  const ventasHoy = ventasCompletadasHoy.reduce((sum, pedido) => sum + Number(pedido.total || 0), 0);
+  const ventasAyer = ventasCompletadasAyer.reduce((sum, pedido) => sum + Number(pedido.total || 0), 0);
   const pedidosHoy = pedidosDelDia.length;
   const pedidosAyer = pedidosDelDiaAnterior.length;
   const entregadosHoy = pedidosDelDia.filter((pedido) => pedido.estado === 'completado' || pedido.estado === 'entregado').length;
@@ -126,7 +128,7 @@ const buildTodayMetrics = (pedidos: Array<Pick<Pedido, 'estado' | 'total' | 'cre
   });
   const weeklyTotals = new Map(weeklySales.map((entry) => [entry.date, entry]));
   pedidos.forEach((pedido) => {
-    if (pedido.estado === 'cancelado') return;
+    if (pedido.estado !== 'completado' && pedido.estado !== 'entregado') return;
     const entry = weeklyTotals.get(dateKeyInArgentina(pedido.created_at));
     if (entry) entry.total += Number(pedido.total || 0);
   });
@@ -782,7 +784,9 @@ function StoreDataSection({
 export default function AdminPanel() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<Pedido[]>([]);
+  const ordersRef = useRef<Pedido[]>([]);
   const [assignDriverSelection, setAssignDriverSelection] = useState<Record<string, string>>({});
+  const [assigningDriverOrders, setAssigningDriverOrders] = useState<Record<string, boolean>>({});
   const [config, setConfig] = useState<TiendaConfig>(initialConfig);
   const [pointsRequiredInput, setPointsRequiredInput] = useState(String(initialConfig.puntos_requeridos));
   const [categories, setCategories] = useState<Categoria[]>([]);
@@ -797,6 +801,7 @@ export default function AdminPanel() {
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedTicketOrder, setSelectedTicketOrder] = useState<Pedido | null>(null);
+  const [pendingTicketDispatch, setPendingTicketDispatch] = useState<Pedido | null>(null);
   const [pulse, setPulse] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersLoadError, setOrdersLoadError] = useState(false);
@@ -805,12 +810,13 @@ export default function AdminPanel() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [ordersFocusSignal, setOrdersFocusSignal] = useState(0);
   const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
-  const [activeAdminNav, setActiveAdminNav] = useState('inicio');
-  const [adminView, setAdminView] = useState('inicio');
+  const [activeAdminNav, setActiveAdminNav] = useState('pedidos');
+  const [adminView, setAdminView] = useState('pedidos');
   const [localDataTab, setLocalDataTab] = useState<'datos' | 'pagos' | 'horarios'>('datos');
   const [productFormRevision, setProductFormRevision] = useState(0);
   const orderAudioRef = useRef<HTMLAudioElement | null>(null);
   const statusChangeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const recentStatusSoundsRef = useRef<Map<string, { status: EstadoPedido; playedAt: number }>>(new Map());
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     pedidos: true,
     productos: true,
@@ -843,6 +849,7 @@ export default function AdminPanel() {
   const [driverForm, setDriverForm] = useState({ nombre: '', telefono: '', usuario: '', pin: '' });
   const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, ventasAyer: 0, pedidosHoy: 0, pedidosAyer: 0, entregadosHoy: 0, weeklySales: [] });
   const soundEnabledRef = useRef(soundEnabled);
+  ordersRef.current = orders;
 
   useEffect(() => {
     document.title = config.nombre ? `${config.nombre} | Admin` : 'Panel de administración';
@@ -1013,8 +1020,15 @@ export default function AdminPanel() {
     }
   };
 
-  const playStatusChangeSound = () => {
+  const playStatusChangeSound = (orderId: string, nextStatus: EstadoPedido) => {
     if (!soundEnabledRef.current) return;
+    const now = Date.now();
+    recentStatusSoundsRef.current.forEach((sound, id) => {
+      if (now - sound.playedAt >= 1500) recentStatusSoundsRef.current.delete(id);
+    });
+    const previousSound = recentStatusSoundsRef.current.get(orderId);
+    if (previousSound?.status === nextStatus && now - previousSound.playedAt < 1500) return;
+    recentStatusSoundsRef.current.set(orderId, { status: nextStatus, playedAt: now });
     const audio = statusChangeAudioRef.current;
     if (!audio) return;
     audio.pause();
@@ -1158,7 +1172,7 @@ export default function AdminPanel() {
   const handleChangeOrderState = async (orderId: string, nextState: EstadoPedido) => {
     try {
       await pedidosService.updatePedido(orderId, { estado: nextState });
-      playStatusChangeSound();
+      playStatusChangeSound(orderId, nextState);
       toast.success('Estado actualizado');
       void loadHistory(historyPage);
     } catch (err) {
@@ -1242,6 +1256,15 @@ export default function AdminPanel() {
             }).catch((error: unknown) => {
               console.error('No se pudo mostrar la notificación del sistema:', error);
             });
+          }
+        }
+        if (payload.eventType === 'UPDATE') {
+          const updatedOrder = payload.new as Partial<Pedido>;
+          const previousOrder = payload.old as Partial<Pedido>;
+          const previousStatus = previousOrder.estado
+            || ordersRef.current.find((order) => order.id === updatedOrder.id)?.estado;
+          if (updatedOrder.id && updatedOrder.estado && previousStatus && previousStatus !== updatedOrder.estado) {
+            playStatusChangeSound(updatedOrder.id, updatedOrder.estado);
           }
         }
         await refreshOrders();
@@ -2001,7 +2024,7 @@ export default function AdminPanel() {
 
     try {
       await pedidosService.updatePedido(order.id, { estado: next });
-      playStatusChangeSound();
+      playStatusChangeSound(order.id, next);
       const isDeliveredTransition = next === 'entregado' || next === 'completado';
       const wasAlreadyDelivered = order.estado === 'entregado' || order.estado === 'completado';
       if (isDeliveredTransition && !wasAlreadyDelivered) {
@@ -2026,30 +2049,28 @@ export default function AdminPanel() {
   const handleAssignDriver = async (order: Pedido, repartidorId: string) => {
     if (!repartidorId) return;
     const driver = repartidores.find((item) => item.id === repartidorId);
-    const original = orders.find((item) => item.id === order.id);
-    const optimistic = {
-      ...order,
-      repartidor_id: repartidorId,
-      repartidor_nombre: driver?.nombre || order.repartidor_nombre || null,
-      estado: 'en_camino' as EstadoPedido,
-      updated_at: new Date().toISOString(),
-    };
-    setOrders((prev) => prev.map((item) => (item.id === order.id ? optimistic : item)));
-
+    setAssigningDriverOrders((previous) => ({ ...previous, [order.id]: true }));
     try {
-      await pedidosService.updatePedido(order.id, {
-        estado: 'en_camino',
-        repartidor_id: repartidorId,
-      });
-      playStatusChangeSound();
-      toast.success('Repartidor asignado');
+      await pedidosService.updatePedido(order.id, { repartidor_id: repartidorId });
+      setOrders((previous) => previous.map((item) => item.id === order.id
+        ? { ...item, repartidor_id: repartidorId, repartidor_nombre: driver?.nombre || null, updated_at: new Date().toISOString() }
+        : item));
+      toast.success('Repartidor asignado. Imprimí el ticket antes de enviarlo.');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
       console.error('Error detallado de Supabase:', error);
       toast.error(`No se pudo asignar el repartidor: ${errorMessage}`);
-      if (original) {
-        setOrders((prev) => prev.map((item) => (item.id === order.id ? original : item)));
-      }
+      setAssignDriverSelection((previous) => {
+        const next = { ...previous };
+        delete next[order.id];
+        return next;
+      });
+    } finally {
+      setAssigningDriverOrders((previous) => {
+        const next = { ...previous };
+        delete next[order.id];
+        return next;
+      });
     }
   };
 
@@ -2075,7 +2096,7 @@ export default function AdminPanel() {
         estado: 'en_camino',
         repartidor_id: repartidorId,
       });
-      playStatusChangeSound();
+      playStatusChangeSound(order.id, 'en_camino');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Error desconocido';
       console.error('Error detallado de Supabase:', error);
@@ -2093,7 +2114,46 @@ export default function AdminPanel() {
       return;
     }
 
-    await handleAssignAndSend(order, availableDriver.id);
+    setAssignDriverSelection((previous) => ({ ...previous, [order.id]: availableDriver.id }));
+    await handleAssignDriver(order, availableDriver.id);
+  };
+
+  const handlePrepareTicket = (order: Pedido) => {
+    if (!order.repartidor_id) {
+      toast.error('Asigná un repartidor antes de imprimir el ticket');
+      return;
+    }
+    setPendingTicketDispatch(order);
+    setSelectedTicketOrder(order);
+  };
+
+  const handlePrintTicket = () => {
+    const orderToDispatch = pendingTicketDispatch;
+    if (orderToDispatch?.repartidor_id) {
+      const onAfterPrint = () => {
+        window.removeEventListener('afterprint', onAfterPrint);
+        setPendingTicketDispatch(null);
+        setSelectedTicketOrder(null);
+        const driverId = orderToDispatch.repartidor_id;
+        if (driverId) void handleAssignAndSend(orderToDispatch, driverId);
+      };
+      window.addEventListener('afterprint', onAfterPrint, { once: true });
+      try {
+        window.print();
+      } catch (error) {
+        window.removeEventListener('afterprint', onAfterPrint);
+        console.error('No se pudo abrir la ventana de impresión:', error);
+        toast.error('No se pudo abrir la ventana de impresión');
+      }
+      return;
+    }
+
+    window.print();
+  };
+
+  const openReprintTicket = (order: Pedido) => {
+    setPendingTicketDispatch(null);
+    setSelectedTicketOrder(order);
   };
 
   const getAssignedDriverName = (order: Pedido) => {
@@ -2189,6 +2249,13 @@ export default function AdminPanel() {
   const urlTienda = `${window.location.origin}/`;
   const pendingOrdersCount = orders.filter((order) => order.estado === 'pendiente').length;
   const activeRepartidores = repartidores.filter((driver) => driver.activo !== false && driver.estado !== 'inactivo');
+  const weeklySalesTotal = todayMetrics.weeklySales.reduce((sum, entry) => sum + entry.total, 0);
+  const weeklySalesMax = Math.max(0, ...todayMetrics.weeklySales.map((entry) => entry.total));
+  const weeklySalesPoints = todayMetrics.weeklySales.map((entry, index) => {
+    const x = todayMetrics.weeklySales.length > 1 ? (index / (todayMetrics.weeklySales.length - 1)) * 680 + 10 : 350;
+    const y = weeklySalesMax ? 76 - (entry.total / weeklySalesMax) * 62 : 76;
+    return `${x},${y}`;
+  });
 
   return (
     <div id="admin-dashboard" className="min-h-dvh w-full min-w-0 overflow-x-hidden bg-slate-950 text-slate-100">
@@ -2197,6 +2264,7 @@ export default function AdminPanel() {
         #admin-dashboard button, #admin-dashboard input, #admin-dashboard textarea, #admin-dashboard select, #admin-dashboard img { max-width: 100%; }
         #admin-dashboard button { min-height: 48px; }
         #admin-dashboard button[data-variant-toggle] { min-height: 2.5rem !important; height: 2.5rem; }
+        #admin-dashboard button[data-history-print] { width: 2rem; min-width: 2rem; height: 2rem; min-height: 2rem !important; padding: 0.25rem; }
         #admin-dashboard input:not([type="checkbox"]), #admin-dashboard textarea, #admin-dashboard select { font-size: 16px !important; }
         #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 10rem; }
         @media (max-width: 1023px) {
@@ -2213,8 +2281,8 @@ export default function AdminPanel() {
           .print-ticket-container, .print-ticket-container * { visibility: visible !important; }
           .print-ticket-container { display: block !important; position: absolute !important; left: 0 !important; top: 0 !important; width: 80mm !important; min-height: 0 !important; padding: 4mm !important; margin: 0 !important; background: white !important; color: black !important; font-family: 'Courier New', Courier, monospace !important; box-sizing: border-box !important; }
           .print-ticket-copy { break-inside: avoid !important; page-break-inside: avoid !important; }
-          .print-ticket-copy-label { margin: 0 0 8px !important; font-size: 12px !important; font-weight: 700 !important; text-align: center !important; }
-          .print-ticket-separator { margin: 12px 0 !important; font-size: 12px !important; line-height: 1 !important; text-align: center !important; white-space: nowrap !important; }
+          .print-ticket-copy-label { margin: 0 0 10px !important; font-size: 20px !important; font-weight: 900 !important; text-align: center !important; }
+          .print-ticket-separator { margin: 14px 0 !important; border-top: 1px dashed black !important; padding-top: 8px !important; font-size: 12px !important; line-height: 1 !important; text-align: center !important; white-space: nowrap !important; }
           .ticket-print { width: 100% !important; font-size: 12px !important; color: black !important; }
           .ticket-header, .ticket-section, .ticket-footer { margin-bottom: 10px !important; }
           .ticket-title { font-size: 16px !important; font-weight: 700 !important; margin-bottom: 4px !important; }
@@ -2399,6 +2467,38 @@ export default function AdminPanel() {
                 </div>
 
                 <div className="mt-4 space-y-4">
+                  <section aria-label="Resumen de ventas" className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { label: 'Ventas hoy', value: formatCurrency(todayMetrics.ventasHoy) },
+                        { label: 'Ventas semana', value: formatCurrency(weeklySalesTotal) },
+                        { label: 'Pedidos completados', value: todayMetrics.entregadosHoy },
+                      ].map((metric) => (
+                        <article key={metric.label} className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 px-2 py-2">
+                          <p className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">{metric.label}</p>
+                          <p className="mt-1 truncate text-sm font-black text-amber-300 sm:text-base">{metric.value}</p>
+                        </article>
+                      ))}
+                    </div>
+                    <div className="mt-2 flex min-w-0 items-center gap-2">
+                      <svg role="img" aria-label="Gráfico de ventas de la semana" viewBox="0 0 700 92" preserveAspectRatio="none" className="h-14 min-w-0 flex-1">
+                        {[20, 45, 70].map((y) => <line key={y} x1="0" x2="700" y1={y} y2={y} stroke="#2563eb" strokeOpacity="0.4" strokeDasharray="4 7" />)}
+                        {weeklySalesPoints.length ? <polyline points={weeklySalesPoints.join(' ')} fill="none" stroke="#d4af37" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /> : null}
+                        {weeklySalesPoints.map((point, index) => {
+                          const [cx, cy] = point.split(',');
+                          return <circle key={todayMetrics.weeklySales[index].date} cx={cx} cy={cy} r="4" fill="#f4d675" stroke="#08111f" strokeWidth="2" />;
+                        })}
+                      </svg>
+                      <div className="grid min-w-0 flex-1 grid-cols-7 gap-1 text-[9px]">
+                        {todayMetrics.weeklySales.map((entry) => (
+                          <span key={entry.date} className="min-w-0 truncate text-center text-slate-400" title={`${entry.day}: ${formatCurrency(entry.total)}`}>
+                            <span className="block capitalize">{entry.day}</span><b className="block truncate text-slate-200">{entry.total ? formatCurrency(entry.total) : '—'}</b>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+
                   <div className="flex flex-wrap items-center gap-2">
                     {[
                       { label: 'Todos', value: '' },
@@ -2481,8 +2581,49 @@ export default function AdminPanel() {
                 </div>
 
                 <div className="mt-4">
-                  <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/80">
-                    <table className="w-full table-auto text-sm">
+                  <div className="space-y-2 xl:hidden">
+                    {historyLoading ? <p className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-center text-sm text-slate-400">Cargando...</p> : null}
+                    {!historyLoading && historyData.length === 0 ? <p className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-center text-sm text-slate-400">Sin resultados</p> : null}
+                    {!historyLoading ? historyData.map((h) => (
+                      <article key={h.id} className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/80 p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <label className="flex min-w-0 items-center gap-2 text-sm font-bold text-white">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(h.id && selectedOrderIds.includes(h.id))}
+                              onChange={() => h.id && toggleSelectOrder(h.id)}
+                              className="h-4 w-4 shrink-0 rounded border-slate-600 bg-slate-950 text-cyan-500"
+                            />
+                            <span className="truncate">#{h.id?.slice(0, 8)}</span>
+                          </label>
+                          <span className="shrink-0 text-right text-xs font-bold text-amber-300">{formatCurrency(h.total)}</span>
+                        </div>
+                        <dl className="mt-2 grid grid-cols-1 gap-y-1 text-xs">
+                          <div><dt className="inline text-slate-500">Fecha: </dt><dd className="inline text-slate-200">{new Date(h.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</dd></div>
+                          <div><dt className="inline text-slate-500">Cliente: </dt><dd className="inline break-words text-slate-200">{h.cliente_nombre}</dd></div>
+                          <div><dt className="inline text-slate-500">Dirección: </dt><dd className="inline break-words text-slate-200">{h.cliente_direccion}{h.entre_calles ? ` — ${h.entre_calles}` : ''}</dd></div>
+                          <div><dt className="inline text-slate-500">Productos: </dt><dd className="inline break-words text-slate-200">{h.items?.map((item) => `${item.cantidad}× ${item.nombre}`).join(', ') || '—'}</dd></div>
+                        </dl>
+                        <div className="mt-3 flex items-center gap-2">
+                          <span className="mr-auto rounded-full bg-slate-800 px-2 py-1 text-xs text-slate-200">{h.estado}</span>
+                          <button type="button" onClick={() => openReprintTicket(h)} aria-label={`Reimprimir pedido ${h.id?.slice(0, 8)}`} title="Reimprimir ticket" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-800 px-3 text-slate-200"><Printer className="h-4 w-4" /></button>
+                          <select value={h.estado} aria-label={`Cambiar estado del pedido ${h.id?.slice(0, 8)}`} onChange={(e) => void handleChangeOrderState(h.id, e.target.value as EstadoPedido)} className="min-h-11 min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200">
+                            <option value="pendiente">Pendiente</option>
+                            <option value="en_preparacion">En preparación</option>
+                            <option value="en_camino">En camino</option>
+                            <option value="completado">Completado</option>
+                          </select>
+                          <button type="button" onClick={() => h.id && handleDeleteOrder(h.id)} aria-label={`Eliminar pedido ${h.id?.slice(0, 8)}`} className="min-h-11 rounded-lg bg-rose-600 px-3 text-xs text-white">🗑️</button>
+                        </div>
+                      </article>
+                    )) : null}
+                  </div>
+                  <div className="hidden overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/80 xl:block">
+                    <table className="w-full table-fixed text-xs">
+                      <colgroup>
+                        <col className="w-9" /><col className="w-20" /><col className="w-32" /><col className="w-28" />
+                        <col className="w-36" /><col className="w-44" /><col className="w-24" /><col className="w-24" /><col className="w-52" />
+                      </colgroup>
                       <thead className="text-xs text-slate-400">
                         <tr>
                           <th className="w-12 px-3 py-2 text-left">
@@ -2520,14 +2661,16 @@ export default function AdminPanel() {
                             </td>
                             <td className="px-3 py-2 truncate max-w-[120px]">#{h.id?.slice(0,8)}</td>
                             <td className="px-3 py-2">{new Date(h.created_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-                            <td className="px-3 py-2">{h.cliente_nombre}</td>
-                            <td className="px-3 py-2">{h.cliente_direccion}{h.entre_calles ? ` — ${h.entre_calles}` : ''}</td>
-                            <td className="px-3 py-2">{h.items?.length || 0}</td>
+                            <td className="truncate px-3 py-2" title={h.cliente_nombre}>{h.cliente_nombre}</td>
+                            <td className="truncate px-3 py-2" title={h.cliente_direccion}>{h.cliente_direccion}{h.entre_calles ? ` — ${h.entre_calles}` : ''}</td>
+                            <td className="px-3 py-2" title={h.items?.map((item) => `${item.cantidad}× ${item.nombre}`).join(', ')}>
+                              <span className="line-clamp-2">{h.items?.map((item) => `${item.cantidad}× ${item.nombre}`).join(', ') || '—'}</span>
+                            </td>
                             <td className="px-3 py-2 text-right">{formatCurrency(h.total)}</td>
                             <td className="px-3 py-2">{h.estado}</td>
                             <td className="px-3 py-2">
                               <div className="flex flex-wrap items-center gap-2">
-                                <button type="button" onClick={() => setSelectedTicketOrder(h)} className="min-h-11 rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-200">🖨️ Re-imprimir</button>
+                                <button type="button" data-history-print onClick={() => openReprintTicket(h)} aria-label={`Reimprimir pedido ${h.id?.slice(0, 8)}`} title="Reimprimir ticket" className="inline-flex items-center justify-center rounded-lg bg-slate-800 text-slate-200"><Printer className="h-4 w-4" /></button>
                                 <button type="button" onClick={() => h.id && handleDeleteOrder(h.id)} className="min-h-11 rounded-lg bg-rose-600 px-2 py-1 text-xs text-white hover:bg-rose-500">🗑️</button>
                                 <select value={h.estado} onChange={(e) => void handleChangeOrderState(h.id, e.target.value as EstadoPedido)} className="min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200">
                                   <option value="pendiente">Pendiente</option>
@@ -2561,23 +2704,23 @@ export default function AdminPanel() {
           ) : null}
 
           {selectedTicketOrder ? (
-            <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/60 p-4">
+            <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
               <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold text-white">Re-imprimir Ticket</p>
+                  <p className="text-sm font-semibold text-white">{pendingTicketDispatch ? 'Ticket para el repartidor' : 'Re-imprimir ticket'}</p>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => { window.print(); }} className="min-h-11 rounded-lg bg-cyan-600 px-3 py-2 text-sm text-white">Imprimir</button>
-                    <button onClick={() => setSelectedTicketOrder(null)} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300"><X className="h-4 w-4" /></button>
+                    <button onClick={handlePrintTicket} className="min-h-11 rounded-lg bg-cyan-600 px-3 py-2 text-sm text-white">Imprimir ticket</button>
+                    <button onClick={() => { setSelectedTicketOrder(null); setPendingTicketDispatch(null); }} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300"><X className="h-4 w-4" /></button>
                   </div>
                 </div>
                 <div className="mt-4 bg-white p-3 text-black print-ticket-container">
                   <div className="print-ticket-copy">
-                    <div className="print-ticket-copy-label">* COPIA CAJA *</div>
+                    <div className="print-ticket-copy-label">COPIA LOCAL</div>
                     <TicketComanda order={selectedTicketOrder} config={config} />
                   </div>
-                  <div className="print-ticket-separator">----------------------</div>
+                  <div className="print-ticket-separator">✂ - - - - - - - - - - - - - - - - - - - - -</div>
                   <div className="print-ticket-copy">
-                    <div className="print-ticket-copy-label">* COPIA ENVIOS *</div>
+                    <div className="print-ticket-copy-label">COPIA CLIENTE</div>
                     <TicketComanda order={selectedTicketOrder} config={config} />
                   </div>
                 </div>
@@ -2649,9 +2792,8 @@ export default function AdminPanel() {
                 </button>
               </div>
             ) : null}
-            <nav aria-label="Navegación principal" className="mx-auto grid max-w-xl grid-cols-5 gap-1">
+            <nav aria-label="Navegación principal" className="mx-auto grid max-w-xl grid-cols-4 gap-1">
               {[
-                { id: 'inicio', label: 'Inicio', icon: Home, target: 'inicio' },
                 { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, target: 'pedidos', section: 'pedidos' },
                 { id: 'productos', label: 'Productos', icon: PackageCheck, target: 'productos', section: 'productos' },
               ].map(({ id, label, icon: Icon, target, section }) => (
@@ -2662,10 +2804,10 @@ export default function AdminPanel() {
               <button
                 type="button"
                 onClick={() => {
-                  setAdminView('inicio');
                   setActiveAdminNav('ventas');
+                  setShowOrdersModal(true);
+                  void loadHistory(1);
                   setMoreOpen(false);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 aria-current={activeAdminNav === 'ventas' ? 'page' : undefined}
                 className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-bold ${activeAdminNav === 'ventas' ? 'bg-orange-100 text-orange-800' : 'text-slate-600'}`}
@@ -2684,7 +2826,7 @@ export default function AdminPanel() {
                 <h2 className="text-xl font-bold text-slate-950 sm:text-2xl">{adminView === 'inicio' ? 'Pedidos en Vivo' : 'Gestión de Pedidos'}</h2>
                 <p className="mt-1 text-sm text-slate-600">{pendingOrdersCount} pedidos nuevos · {pedidosHoy} pedidos hoy · {formatCurrency(ventasHoy)} recaudado</p>
               </div>
-              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignAndSend={handleAssignAndSend} handleQuickAssign={handleQuickAssign} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} weeklySales={todayMetrics.weeklySales} activeDrivers={activeRepartidores} deliveredToday={todayMetrics.entregadosHoy} openingHours={{ opening: config.hora_apertura || '19:30', closing: config.hora_cierre || '23:00' }} focusNewOrdersSignal={ordersFocusSignal} focusOrderId={focusOrderId} ordersLoading={ordersLoading} ordersError={ordersLoadError} onViewHistory={() => { setShowOrdersModal(true); void loadHistory(1); }} onRetryOrders={() => { setOrdersLoading(true); void refreshOrders(); }} />
+              <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignDriver={handleAssignDriver} handleQuickAssign={handleQuickAssign} onPrepareTicket={handlePrepareTicket} assigningDriverOrders={assigningDriverOrders} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} activeDrivers={activeRepartidores} deliveredToday={todayMetrics.entregadosHoy} openingHours={{ opening: config.hora_apertura || '19:30', closing: config.hora_cierre || '23:00' }} focusNewOrdersSignal={ordersFocusSignal} focusOrderId={focusOrderId} ordersLoading={ordersLoading} ordersError={ordersLoadError} onViewHistory={() => { setShowOrdersModal(true); void loadHistory(1); }} onRetryOrders={() => { setOrdersLoading(true); void refreshOrders(); }} />
             </section>
           ) : null}
 

@@ -346,10 +346,24 @@ textarea {
   color: #fff;
 }
 
+#admin-dashboard .admin-new-order-card {
+  border-color: #f4d675 !important;
+  background: linear-gradient(135deg, #f4d675 0%, #d4af37 52%, #b88918 100%) !important;
+  box-shadow: 0 8px 22px rgb(212 175 55 / 24%), inset 0 1px 0 rgb(255 255 255 / 38%);
+}
+
+#admin-dashboard .admin-new-order-card [class~="text-slate-950"],
+#admin-dashboard .admin-new-order-card [class~="text-slate-900"],
+#admin-dashboard .admin-new-order-card [class~="text-slate-600"],
+#admin-dashboard .admin-new-order-card [class~="text-slate-500"],
+#admin-dashboard .admin-new-order-card [data-price] {
+  color: #211906 !important;
+}
+
 #admin-dashboard .admin-new-order-panel button[data-primary-action] {
-  background: #101b2b;
+  background: linear-gradient(112deg, #9c7414 0%, #d4af37 36%, #f4d675 52%, #c99d24 72%, #9c7414 100%);
   border-color: rgb(255 255 255 / 35%);
-  box-shadow: 0 8px 18px rgb(45 31 4 / 28%);
+  box-shadow: 0 8px 18px rgb(45 31 4 / 28%), inset 0 1px 0 rgb(255 255 255 / 30%);
   color: #fff !important;
 }
 
