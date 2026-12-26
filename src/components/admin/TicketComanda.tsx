@@ -32,6 +32,7 @@ export default function TicketComanda({ order, config }: TicketComandaProps) {
         <div className="ticket-row"><span>Nombre:</span><span>{order.cliente_nombre || 'Cliente General'}</span></div>
         <div className="ticket-row"><span>Teléfono:</span><span>{order.cliente_telefono || 'Sin teléfono'}</span></div>
         <div className="ticket-row"><span>Dirección:</span><span>{order.cliente_direccion || 'Retira en local'}</span></div>
+        {order.entre_calles ? <div className="ticket-row"><span>Entre calles:</span><span>{order.entre_calles}</span></div> : null}
       </div>
 
       <div className="ticket-divider" />

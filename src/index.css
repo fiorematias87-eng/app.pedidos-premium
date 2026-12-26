@@ -348,16 +348,29 @@ textarea {
 
 #admin-dashboard .admin-new-order-card {
   border-color: #f4d675 !important;
-  background: linear-gradient(135deg, #f4d675 0%, #d4af37 52%, #b88918 100%) !important;
+  background: linear-gradient(112deg, #b88918 0%, #f4d675 24%, #d4af37 45%, #f4d675 58%, #b88918 78%, #d4af37 100%) !important;
+  background-size: 220% 100% !important;
+  animation: admin-gold-sheen 7s ease-in-out infinite;
   box-shadow: 0 8px 22px rgb(212 175 55 / 24%), inset 0 1px 0 rgb(255 255 255 / 38%);
 }
 
-#admin-dashboard .admin-new-order-card [class~="text-slate-950"],
-#admin-dashboard .admin-new-order-card [class~="text-slate-900"],
-#admin-dashboard .admin-new-order-card [class~="text-slate-600"],
-#admin-dashboard .admin-new-order-card [class~="text-slate-500"],
-#admin-dashboard .admin-new-order-card [data-price] {
+#admin-dashboard .admin-new-order-card,
+#admin-dashboard .admin-new-order-card * {
   color: #211906 !important;
+}
+
+#admin-dashboard .admin-new-order-card .order-customer-note,
+#admin-dashboard .admin-new-order-card button[data-primary-action],
+#admin-dashboard .admin-new-order-card button[data-primary-action] *,
+#admin-dashboard .admin-new-order-card [data-order-status-badge] {
+  color: #fff !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #admin-dashboard .admin-new-order-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 16px 30px rgb(212 175 55 / 34%), inset 0 1px 0 rgb(255 255 255 / 42%);
+  }
 }
 
 #admin-dashboard .admin-new-order-panel button[data-primary-action] {

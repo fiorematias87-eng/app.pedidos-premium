@@ -14,6 +14,11 @@ const formatCurrency = (value: number) =>
     maximumFractionDigits: 0,
   }).format(value);
 
+const normalizeCategoryName = (value: string) => {
+  const trimmed = value.trim().toLocaleLowerCase('es-AR');
+  return trimmed ? `${trimmed[0].toLocaleUpperCase('es-AR')}${trimmed.slice(1)}` : '';
+};
+
 type CartItem = {
   id: string;
   nombre: string;
@@ -322,7 +327,9 @@ export default function HomeCliente() {
     return {
       id: raw.id || 'store',
       nombre: raw.nombre || raw.nombre_tienda || '',
-      descripcion: raw.descripcion || '',
+      descripcion: !raw.descripcion || raw.descripcion.trim().toLocaleLowerCase('es-AR') === 'rotisería'
+        ? 'Rotisería y Comidas'
+        : raw.descripcion,
       subtitulo: raw.subtitulo || '',
       direccion: raw.direccion || '',
       telefono: raw.telefono || raw.phone || '',
@@ -766,7 +773,7 @@ export default function HomeCliente() {
         ]);
 
         if (resConfig.data) setConfig(normalizeTiendaConfig(resConfig.data));
-        if (resCats.data) setCategories((resCats.data as Categoria[]).filter((item) => item.activa));
+        if (resCats.data) setCategories((resCats.data as Categoria[]).filter((item) => item.activa).map((item) => ({ ...item, nombre: normalizeCategoryName(item.nombre) })));
         if (resProds.data) setProducts((resProds.data as Producto[]).filter((item) => item.disponible));
       } catch (error) {
         console.error('Error cargando datos de la tienda:', error);
@@ -789,7 +796,7 @@ export default function HomeCliente() {
     });
     channel.on('postgres_changes', { event: '*', schema: 'public', table: 'categorias' }, () => {
       void supabase.from('categorias').select('*').order('orden', { ascending: true }).then((result) => {
-        if (result.data) setCategories((result.data as Categoria[]).filter((item) => item.activa));
+        if (result.data) setCategories((result.data as Categoria[]).filter((item) => item.activa).map((item) => ({ ...item, nombre: normalizeCategoryName(item.nombre) })));
       });
     });
     channel.on('postgres_changes', { event: '*', schema: 'public', table: 'productos' }, () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -36,7 +36,7 @@ type ComboDraft = {
 
 const emptyDraft = (): ComboDraft => ({
   id: null,
-  activa: false,
+  activa: true,
   fecha_inicio: todayDate(),
   fecha_fin: todayDate(),
   producto_uno_id: '',
@@ -45,10 +45,12 @@ const emptyDraft = (): ComboDraft => ({
 
 export default function CartComboManager({ products, categories }: { products: Producto[]; categories: Categoria[] }) {
   const [draft, setDraft] = useState<ComboDraft>(emptyDraft);
+  const [savedDraft, setSavedDraft] = useState<ComboDraft>(emptyDraft());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
+  const savingRef = useRef(false);
   const categorizedProductIds = new Set(
     categories.flatMap((category) => products
       .filter((product) => product.categoria_id === category.id)
@@ -70,7 +72,9 @@ export default function CartComboManager({ products, categories }: { products: P
         .maybeSingle();
       if (comboError) throw comboError;
       if (!combo) {
-        setDraft(emptyDraft());
+        const empty = emptyDraft();
+        setDraft(empty);
+        setSavedDraft(empty);
         setLoadError(false);
         return;
       }
@@ -83,14 +87,16 @@ export default function CartComboManager({ products, categories }: { products: P
       if (productsError) throw productsError;
 
       const selectedProducts = (productsRows || []) as Array<{ producto_id: string; cantidad: number }>;
-      setDraft({
+      const nextDraft = {
         id: Number(combo.id),
         activa: Boolean(combo.activa),
         fecha_inicio: String(combo.fecha_inicio),
         fecha_fin: String(combo.fecha_fin),
         producto_uno_id: selectedProducts[0]?.producto_id || '',
         producto_dos_id: selectedProducts[1]?.producto_id || '',
-      });
+      };
+      setDraft(nextDraft);
+      setSavedDraft(nextDraft);
       setLoadError(false);
     } catch (error) {
       console.error('Error cargando el combo sugerido del carrito:', error);
@@ -109,6 +115,7 @@ export default function CartComboManager({ products, categories }: { products: P
 
   const saveConfig = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (savingRef.current) return;
     if (draft.fecha_fin < draft.fecha_inicio) {
       toast.error('La fecha de fin no puede ser anterior a la fecha de inicio.');
       return;
@@ -130,6 +137,7 @@ export default function CartComboManager({ products, categories }: { products: P
     }
     const selectedProducts = [selectedProductOne, selectedProductTwo]
       .filter((product): product is Producto => Boolean(product));
+    savingRef.current = true;
     setSaving(true);
     setOperationError(null);
     try {
@@ -194,6 +202,7 @@ export default function CartComboManager({ products, categories }: { products: P
       setOperationError(errorDetails);
       toast.error(errorDetails);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -201,7 +210,7 @@ export default function CartComboManager({ products, categories }: { products: P
   return (
     <section className="space-y-4">
       <div>
-        <h3 className="text-lg font-bold text-white">Combo Sugerido en Carrito</h3>
+        <h3 className="text-lg font-bold text-white">COMBO SUGERIDO</h3>
         <p className="mt-1 text-sm text-slate-400">Es independiente de las Promos Fijas. Se sugiere solo al agregar una Mila o una Muzza.</p>
       </div>
       {operationError ? (
@@ -212,7 +221,7 @@ export default function CartComboManager({ products, categories }: { products: P
           <button type="button" onClick={() => void loadConfig()} className="min-h-10 rounded-full border border-rose-300/30 px-4 text-sm font-semibold text-rose-100">Reintentar</button>
         </div>
       ) : (
-        <form onSubmit={(event) => void saveConfig(event)} className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-4 pb-24">
+        <form onSubmit={(event) => void saveConfig(event)} className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-semibold text-white">Estado del combo sugerido</p>
@@ -265,15 +274,13 @@ export default function CartComboManager({ products, categories }: { products: P
           </div>
 
           <p className="text-sm text-slate-300">Los productos elegidos se recomendarán en el carrito al agregar una Mila o una Muzza.</p>
-          <div className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-700 bg-slate-950/95 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-2xl backdrop-blur">
-            <div className="mx-auto flex w-full max-w-6xl gap-3">
-              <button type="button" onClick={() => void loadConfig()} disabled={saving || loading} className="min-h-12 flex-1 rounded-xl border border-slate-600 px-4 text-sm font-bold text-slate-200 disabled:opacity-60">
-                Cancelar
-              </button>
-              <button type="submit" disabled={saving || !products.length} className="inline-flex min-h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 disabled:cursor-wait disabled:opacity-60">
-                {saving ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : draft.id ? 'Guardar cambios' : 'Guardar combo'}
-              </button>
-            </div>
+          <div className="flex gap-3 border-t border-slate-700 pt-4">
+            <button type="button" onClick={() => setDraft(savedDraft)} disabled={saving || loading} className="min-h-12 flex-1 rounded-xl border border-slate-600 px-4 text-sm font-bold text-slate-200 disabled:opacity-60">
+              Cancelar
+            </button>
+            <button type="submit" disabled={saving || !products.length} className="inline-flex min-h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 disabled:cursor-wait disabled:opacity-60">
+              {saving ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar'}
+            </button>
           </div>
         </form>
       )}

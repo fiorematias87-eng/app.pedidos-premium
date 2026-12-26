@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, BellOff, BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, Home, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Printer, Settings, Smartphone, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, BellOff, BellRing, ChevronDown, ChevronUp, CircleDollarSign, ClipboardList, Clock3, ImageIcon, Landmark, Loader2, LogOut, MoreHorizontal, PackageCheck, Pencil, Printer, Settings, Smartphone, Sparkles, Tags, Trash2, Truck, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { pedidosService } from '../services/pedidos.service';
@@ -33,12 +33,28 @@ const initialConfig: TiendaConfig = {
   puntos_premio_producto_id: null,
 };
 
+const normalizeCategoryName = (value: string) => {
+  const trimmed = value.trim().toLocaleLowerCase('es-AR');
+  return trimmed ? `${trimmed[0].toLocaleUpperCase('es-AR')}${trimmed.slice(1)}` : '';
+};
+
+const getOrderStatusLabel = (status: EstadoPedido) => ({
+  pendiente: 'Nuevo',
+  en_preparacion: 'En Cocina',
+  en_camino: 'En Camino',
+  completado: 'Completado',
+  entregado: 'Entregado',
+  cancelado: 'Cancelado',
+}[status]);
+
 function normalizeTiendaConfig(raw: any): TiendaConfig {
   if (!raw) return initialConfig;
   return {
     id: raw.id || 'store',
     nombre: raw.nombre || raw.nombre_tienda || raw.nombre_tienda || '',
-    descripcion: raw.descripcion || '',
+    descripcion: !raw.descripcion || raw.descripcion.trim().toLocaleLowerCase('es-AR') === 'rotisería'
+      ? 'Rotisería y Comidas'
+      : raw.descripcion,
     subtitulo: raw.subtitulo || '',
     direccion: raw.direccion || '',
     telefono: raw.telefono || raw.phone || '',
@@ -698,11 +714,11 @@ function StoreDataSection({
             </label>
             <label className="space-y-2 text-sm font-medium text-slate-700">
               Descripción
-              <input value={config.descripcion || ''} onChange={(event) => setConfig((prev) => ({ ...prev, descripcion: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Ej: Rotisería" />
+              <input value={config.descripcion || 'Rotisería y Comidas'} onChange={(event) => setConfig((prev) => ({ ...prev, descripcion: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" />
             </label>
             <label className="space-y-2 text-sm font-medium text-slate-700">
               Rubro del local
-              <input value={config.subtitulo || ''} onChange={(event) => setConfig((prev) => ({ ...prev, subtitulo: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" placeholder="Ej: Pizzas & Empanadas" />
+              <input value={config.subtitulo || ''} onChange={(event) => setConfig((prev) => ({ ...prev, subtitulo: event.target.value }))} className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-950 outline-none focus:border-orange-600" />
             </label>
             <label className="space-y-2 text-sm font-medium text-slate-700">
               Teléfono
@@ -818,6 +834,7 @@ export default function AdminPanel() {
   const orderAudioRef = useRef<HTMLAudioElement | null>(null);
   const statusChangeAudioRef = useRef<HTMLAudioElement | null>(null);
   const recentStatusSoundsRef = useRef<Map<string, { status: EstadoPedido; playedAt: number }>>(new Map());
+  const returnToHistoryAfterTicketRef = useRef(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     pedidos: true,
     productos: true,
@@ -832,6 +849,8 @@ export default function AdminPanel() {
   const [newCategory, setNewCategory] = useState('');
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [editingCategoryName, setEditingCategoryName] = useState('');
+  const [categorySaving, setCategorySaving] = useState(false);
+  const editingCategoryInputRef = useRef<HTMLInputElement | null>(null);
   const [newProduct, setNewProduct] = useState<ProductFormState>({ nombre: '', descripcion: '', precio: '', categoria_id: '', imagen_url: '', disponible: true, variantes: [] });
   const [editingProduct, setEditingProduct] = useState<Partial<Producto> | null>(null);
   const [newDriver, setNewDriver] = useState({ nombre: '', telefono: '', estado: 'disponible' as Repartidor['estado'] });
@@ -849,16 +868,37 @@ export default function AdminPanel() {
   const [showDriverModal, setShowDriverModal] = useState(false);
   const [driverForm, setDriverForm] = useState({ nombre: '', telefono: '', usuario: '', pin: '' });
   const [todayMetrics, setTodayMetrics] = useState<TodayMetrics>({ ventasHoy: 0, ventasAyer: 0, pedidosHoy: 0, pedidosAyer: 0, entregadosHoy: 0, weeklySales: [] });
+  const savedPointsSettingsRef = useRef({
+    puntos_juego_activo: initialConfig.puntos_juego_activo,
+    puntos_requeridos: initialConfig.puntos_requeridos,
+    puntos_premio_producto_id: initialConfig.puntos_premio_producto_id,
+  });
   const soundEnabledRef = useRef(soundEnabled);
   ordersRef.current = orders;
 
   useEffect(() => {
-    document.title = config.nombre ? `${config.nombre} | Admin` : 'Panel de administración';
+    document.title = config.nombre ? `${config.nombre} | Admin` : 'ComandasYa | Admin';
   }, [config.nombre]);
 
   useEffect(() => {
     setPointsRequiredInput(String(config.puntos_requeridos ?? 100));
   }, [config.puntos_requeridos]);
+
+  useEffect(() => {
+    if (editingCategoryId) {
+      editingCategoryInputRef.current?.focus();
+      editingCategoryInputRef.current?.select();
+    }
+  }, [editingCategoryId]);
+
+  useEffect(() => {
+    if (!moreOpen && !editingCategoryId) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [moreOpen, editingCategoryId]);
 
   soundEnabledRef.current = soundEnabled;
 
@@ -899,7 +939,7 @@ export default function AdminPanel() {
   }, []);
 
   useEffect(() => {
-    const audio = new Audio('/sounds/agregar.mp3');
+    const audio = new Audio('/sounds/carrusel.mp3');
     audio.preload = 'auto';
     audio.volume = 0.5;
     audio.load();
@@ -950,6 +990,11 @@ export default function AdminPanel() {
       const nextConfig = normalizeTiendaConfig(data);
       setConfig(nextConfig);
       setPointsRequiredInput(String(nextConfig.puntos_requeridos));
+      savedPointsSettingsRef.current = {
+        puntos_juego_activo: nextConfig.puntos_juego_activo,
+        puntos_requeridos: nextConfig.puntos_requeridos,
+        puntos_premio_producto_id: nextConfig.puntos_premio_producto_id,
+      };
     }
   };
 
@@ -969,7 +1014,7 @@ export default function AdminPanel() {
       console.error('Error leyendo categorias:', error);
       return;
     }
-    setCategories(data || []);
+    setCategories((data || []).map((category) => ({ ...category, nombre: normalizeCategoryName(category.nombre) })));
   };
 
   const fetchAdminData = async () => {
@@ -979,7 +1024,7 @@ export default function AdminPanel() {
     ]);
 
     if (!catErr && catData) {
-      setCategories(catData);
+      setCategories(catData.map((category) => ({ ...category, nombre: normalizeCategoryName(category.nombre) })));
     } else if (catErr) {
       console.error('Error leyendo categorias:', catErr);
     }
@@ -1002,8 +1047,13 @@ export default function AdminPanel() {
       const nextConfig = normalizeTiendaConfig(resConfig.data);
       setConfig(nextConfig);
       setPointsRequiredInput(String(nextConfig.puntos_requeridos));
+      savedPointsSettingsRef.current = {
+        puntos_juego_activo: nextConfig.puntos_juego_activo,
+        puntos_requeridos: nextConfig.puntos_requeridos,
+        puntos_premio_producto_id: nextConfig.puntos_premio_producto_id,
+      };
     }
-    if (resCats.data) setCategories(resCats.data as Categoria[]);
+    if (resCats.data) setCategories((resCats.data as Categoria[]).map((category) => ({ ...category, nombre: normalizeCategoryName(category.nombre) })));
     if (resProds.data) setProducts(resProds.data as Producto[]);
   };
 
@@ -1135,6 +1185,7 @@ export default function AdminPanel() {
       const { deletedCount } = await pedidosService.eliminarPedidos(selectedOrderIds);
       toast.success(`Se eliminaron ${deletedCount} pedidos`);
       clearSelectedOrders();
+      void loadTodayMetrics();
       await loadHistory(1);
     } catch (err) {
       console.error(err);
@@ -1150,6 +1201,7 @@ export default function AdminPanel() {
       const { deletedCount } = await pedidosService.eliminarPedidos([orderId]);
       toast.success(`Se eliminó ${deletedCount} pedido`);
       clearSelectedOrders();
+      void loadTodayMetrics();
       await loadHistory(1);
     } catch (err) {
       console.error(err);
@@ -1175,6 +1227,7 @@ export default function AdminPanel() {
       await pedidosService.updatePedido(orderId, { estado: nextState });
       playStatusChangeSound(orderId, nextState);
       toast.success('Estado actualizado');
+      void loadTodayMetrics();
       void loadHistory(historyPage);
     } catch (err) {
       console.error(err);
@@ -1183,7 +1236,8 @@ export default function AdminPanel() {
   };
 
   const handleArchiveOld = async () => {
-    if (!confirm('¿Seguro? Esto eliminará pedidos antiguos de la base de datos o pedidos completados/cancelados.')) return;
+    if (!confirm('¿Limpiar el historial antiguo? Esta acción es permanente y eliminará pedidos completados/cancelados de hace más de 6 meses.')) return;
+    if (!confirm('Confirmación final: ¿querés eliminar esos pedidos permanentemente?')) return;
     try {
       const months = 6;
       const { data, error } = await pedidosService.archiveOldOrders(months);
@@ -1200,6 +1254,7 @@ export default function AdminPanel() {
 
       const deletedCount = (data || []).length;
       toast.success(`Se eliminaron ${deletedCount} pedidos`);
+      void loadTodayMetrics();
       await loadHistory(1);
     } catch (err) {
       console.error(err);
@@ -1610,9 +1665,19 @@ export default function AdminPanel() {
   };
 
   const handleSavePointsConfig = async () => {
+    if (savingConfigSection) return;
+    const parsedPointsRequired = Number.parseInt(pointsRequiredInput, 10);
+    if (!Number.isFinite(parsedPointsRequired) || parsedPointsRequired < 1) {
+      toast.error('Indicá cuántos puntos se necesitan para el premio.');
+      return;
+    }
+    if (config.puntos_juego_activo && !products.some((product) => product.disponible && product.id === config.puntos_premio_producto_id)) {
+      toast.error('Elegí un producto disponible para el premio de puntos.');
+      return;
+    }
     setSavingConfigSection('game');
     try {
-      const pointsRequired = Math.max(1, Math.floor(Number.parseFloat(pointsRequiredInput) || 1));
+      const pointsRequired = Math.floor(parsedPointsRequired);
       const { data, error } = await supabase
         .from('tienda_config')
         .update({
@@ -1630,6 +1695,11 @@ export default function AdminPanel() {
         const nextConfig = normalizeTiendaConfig(data);
         setConfig(nextConfig);
         setPointsRequiredInput(String(nextConfig.puntos_requeridos));
+        savedPointsSettingsRef.current = {
+          puntos_juego_activo: nextConfig.puntos_juego_activo,
+          puntos_requeridos: nextConfig.puntos_requeridos,
+          puntos_premio_producto_id: nextConfig.puntos_premio_producto_id,
+        };
       }
       toast.success('Configuración de Juegos y Promociones guardada ✅');
     } catch (error) {
@@ -1656,23 +1726,70 @@ export default function AdminPanel() {
   };
 
   const handleCreateCategory = async () => {
-    if (!newCategory.trim()) return;
-    await pedidosService.createCategory({ nombre: newCategory.trim(), orden: categories.length + 1, activa: true });
-    setNewCategory('');
-    await fetchAdminData();
+    const nombre = normalizeCategoryName(newCategory);
+    if (!nombre) {
+      toast.error('Ingresá el nombre de la categoría.');
+      return;
+    }
+    setCategorySaving(true);
+    try {
+      await pedidosService.createCategory({ nombre, orden: categories.length + 1, activa: true });
+      setNewCategory('');
+      await fetchAdminData();
+      toast.success('Categoría guardada');
+    } catch (error) {
+      console.error('Error creando categoría:', error);
+      toast.error('No se pudo guardar la categoría.');
+    } finally {
+      setCategorySaving(false);
+    }
   };
 
   const handleUpdateCategory = async (id: string, nombre: string) => {
-    if (!nombre.trim()) return;
-    await pedidosService.updateCategory(id, { nombre: nombre.trim() });
-    setEditingCategoryId(null);
-    setEditingCategoryName('');
-    await fetchAdminData();
+    const normalizedName = normalizeCategoryName(nombre);
+    if (!normalizedName) {
+      toast.error('Ingresá el nombre de la categoría.');
+      return;
+    }
+    setCategorySaving(true);
+    try {
+      await pedidosService.updateCategory(id, { nombre: normalizedName });
+      await fetchAdminData();
+      setEditingCategoryId(null);
+      setEditingCategoryName('');
+      toast.success('Categoría guardada');
+    } catch (error) {
+      console.error('Error actualizando categoría:', error);
+      toast.error('No se pudo guardar la categoría.');
+    } finally {
+      setCategorySaving(false);
+    }
+  };
+
+  const handleMoveCategory = async (category: Categoria, direction: -1 | 1) => {
+    const currentIndex = categories.findIndex((item) => item.id === category.id);
+    const target = categories[currentIndex + direction];
+    if (!target) return;
+    try {
+      await pedidosService.updateCategory(category.id, { orden: target.orden });
+      await pedidosService.updateCategory(target.id, { orden: category.orden });
+      await fetchAdminData();
+    } catch (error) {
+      console.error('Error reordenando categorías:', error);
+      toast.error('No se pudo guardar el orden de las categorías.');
+      await fetchAdminData();
+    }
   };
 
   const handleDeleteCategory = async (id: string) => {
-    await pedidosService.deleteCategory(id);
-    await fetchAdminData();
+    try {
+      await pedidosService.deleteCategory(id);
+      await fetchAdminData();
+      toast.success('Categoría eliminada');
+    } catch (error) {
+      console.error('Error eliminando categoría:', error);
+      toast.error('No se pudo eliminar la categoría.');
+    }
   };
 
   const handleCreateProduct = async () => {
@@ -2026,6 +2143,7 @@ export default function AdminPanel() {
     try {
       await pedidosService.updatePedido(order.id, { estado: next });
       playStatusChangeSound(order.id, next);
+      void loadTodayMetrics();
       const isDeliveredTransition = next === 'entregado' || next === 'completado';
       const wasAlreadyDelivered = order.estado === 'entregado' || order.estado === 'completado';
       if (isDeliveredTransition && !wasAlreadyDelivered) {
@@ -2131,36 +2249,46 @@ export default function AdminPanel() {
       toast.error('Asigná un repartidor antes de imprimir el ticket');
       return;
     }
+    returnToHistoryAfterTicketRef.current = false;
     setPendingTicketDispatch(order);
     setSelectedTicketOrder(order);
   };
 
+  const closeTicketPreview = () => {
+    setPendingTicketDispatch(null);
+    setSelectedTicketOrder(null);
+    if (returnToHistoryAfterTicketRef.current) {
+      returnToHistoryAfterTicketRef.current = false;
+      setShowOrdersModal(true);
+      void loadHistory(historyPage);
+    }
+  };
+
   const handlePrintTicket = () => {
     const orderToDispatch = pendingTicketDispatch;
-    if (orderToDispatch?.repartidor_id) {
-      const onAfterPrint = () => {
-        window.removeEventListener('afterprint', onAfterPrint);
-        setPendingTicketDispatch(null);
-        setSelectedTicketOrder(null);
+    const onAfterPrint = () => {
+      window.removeEventListener('afterprint', onAfterPrint);
+      if (orderToDispatch?.repartidor_id) {
         setReadyToDispatchOrders((previous) => ({ ...previous, [orderToDispatch.id]: true }));
-      };
-      window.addEventListener('afterprint', onAfterPrint, { once: true });
-      try {
-        window.print();
-      } catch (error) {
-        window.removeEventListener('afterprint', onAfterPrint);
-        console.error('No se pudo abrir la ventana de impresión:', error);
-        toast.error('No se pudo abrir la ventana de impresión');
       }
-      return;
-    }
+      closeTicketPreview();
+    };
 
-    window.print();
+    window.addEventListener('afterprint', onAfterPrint, { once: true });
+    try {
+      window.print();
+    } catch (error) {
+      window.removeEventListener('afterprint', onAfterPrint);
+      console.error('No se pudo abrir la ventana de impresión:', error);
+      toast.error('No se pudo abrir la ventana de impresión');
+    }
   };
 
   const openReprintTicket = (order: Pedido) => {
+    returnToHistoryAfterTicketRef.current = true;
     setPendingTicketDispatch(null);
     setSelectedTicketOrder(order);
+    setShowOrdersModal(false);
   };
 
   const handleDispatchOrder = async (order: Pedido) => {
@@ -2289,6 +2417,14 @@ export default function AdminPanel() {
         #admin-dashboard button[data-history-print] { width: 2rem; min-width: 2rem; height: 2rem; min-height: 2rem !important; padding: 0.25rem; }
         #admin-dashboard input:not([type="checkbox"]), #admin-dashboard textarea, #admin-dashboard select { font-size: 16px !important; }
         #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 10rem; }
+        #admin-dashboard .print-ticket-container { width: 100%; color: #111; }
+        #admin-dashboard .ticket-print { font-family: Arial, sans-serif; font-size: 14px; line-height: 1.45; color: #111; }
+        #admin-dashboard .ticket-row { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0; }
+        #admin-dashboard .ticket-row span:last-child { overflow-wrap: anywhere; text-align: right; }
+        #admin-dashboard .ticket-title { font-size: 18px; font-weight: 800; }
+        #admin-dashboard .ticket-product-row { display: flex; gap: 5px; font-size: 14px; }
+        #admin-dashboard .ticket-product-name { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+        #admin-dashboard .ticket-product-total { white-space: nowrap; }
         @media (max-width: 1023px) {
         #admin-dashboard { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
         #admin-dashboard [data-admin-nav-target] { scroll-margin-top: 11rem; }
@@ -2307,9 +2443,9 @@ export default function AdminPanel() {
           .print-ticket-separator { margin: 14px 0 !important; border-top: 1px dashed black !important; padding-top: 8px !important; font-size: 12px !important; line-height: 1 !important; text-align: center !important; white-space: nowrap !important; }
           .ticket-print { width: 100% !important; font-size: 12px !important; color: black !important; }
           .ticket-header, .ticket-section, .ticket-footer { margin-bottom: 10px !important; }
-          .ticket-title { font-size: 16px !important; font-weight: 700 !important; margin-bottom: 4px !important; }
+          .ticket-title { font-size: 18px !important; font-weight: 700 !important; margin-bottom: 4px !important; }
           .ticket-subtitle { font-size: 12px !important; margin-bottom: 4px !important; text-transform: uppercase !important; letter-spacing: 0.1em !important; }
-          .ticket-meta, .ticket-row, .ticket-product-row { font-size: 11px !important; line-height: 1.3 !important; }
+          .ticket-meta, .ticket-row, .ticket-product-row { font-size: 12px !important; line-height: 1.35 !important; }
           .ticket-product-name { display: inline-block !important; width: 60% !important; word-break: break-word !important; }
           .ticket-product-qty, .ticket-product-total { display: inline-block !important; width: 18% !important; text-align: right !important; }
           .ticket-total { font-size: 13px !important; font-weight: 700 !important; }
@@ -2323,7 +2459,7 @@ export default function AdminPanel() {
           <div id="admin-home" className="static -mx-4 -mt-4 border-b border-slate-200 bg-white px-3 pb-2 pt-2 sm:-mx-7 sm:-mt-7 sm:px-7 sm:pb-3 sm:pt-5">
           <div className="flex min-w-0 items-center justify-between gap-2 pb-2 sm:gap-3 sm:pb-3">
             <div className="min-w-0 flex-1">
-              <h1 className="truncate whitespace-nowrap text-lg font-bold text-slate-950">ComandasYa • Centro de control</h1>
+              <h1 className="break-words text-base font-bold leading-tight text-slate-950 sm:text-lg">ComandasYa · {config.nombre || 'Centro de control'}</h1>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <button
@@ -2370,7 +2506,7 @@ export default function AdminPanel() {
           <div className="grid grid-cols-2 gap-2 sm:hidden">
             <article id="admin-mobile-sales" className="min-w-0 rounded-2xl border border-amber-400/40 bg-slate-900 px-3 py-3">
               <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Ventas hoy</p>
-              <p className="mt-1 truncate text-lg font-black leading-tight text-white">{formatCurrency(ventasHoy)}</p>
+              <p className="mt-1 break-words text-base font-black leading-tight text-white">{formatCurrency(ventasHoy)}</p>
               <p className="mt-1 text-[10px] font-semibold text-slate-400">{pedidosHoy} pedidos</p>
             </article>
             <article className={`admin-new-orders-card flex min-w-0 flex-col justify-between rounded-2xl border px-3 py-3 ${pendingOrdersCount ? 'admin-new-order-pulse' : ''}`}>
@@ -2411,7 +2547,7 @@ export default function AdminPanel() {
                     </span>
                   )}
                 </div>
-                <p className="mt-2 truncate text-3xl font-black leading-tight text-white sm:text-4xl">{metric.value}</p>
+                <p className="mt-2 break-words text-2xl font-black leading-tight text-white sm:text-4xl">{metric.value}</p>
                 {metric.delta !== null ? <p className="mt-1 text-xs text-slate-400">vs. ayer</p> : null}
               </article>
             ))}
@@ -2426,7 +2562,7 @@ export default function AdminPanel() {
                     <p className="text-sm font-semibold text-white">Gestión de repartidores</p>
                     <p className="text-xs text-slate-400">Agregá, revisá o borrá conductores</p>
                   </div>
-                  <button type="button" onClick={() => { setShowDriverModal(false); setAdminView('inicio'); setActiveAdminNav('inicio'); }} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300">
+                  <button type="button" onClick={() => { setShowDriverModal(false); setAdminView('pedidos'); setActiveAdminNav('pedidos'); }} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
@@ -2490,20 +2626,20 @@ export default function AdminPanel() {
 
                 <div className="mt-4 space-y-4">
                   <section aria-label="Resumen de ventas" className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                       {[
-                        { label: 'Ventas hoy', value: formatCurrency(todayMetrics.ventasHoy) },
-                        { label: 'Ventas semana', value: formatCurrency(weeklySalesTotal) },
-                        { label: 'Pedidos completados', value: todayMetrics.entregadosHoy },
+                        { label: 'Ventas Hoy', value: formatCurrency(todayMetrics.ventasHoy) },
+                        { label: 'Ventas Semana', value: formatCurrency(weeklySalesTotal) },
+                        { label: 'Pedidos Completados', value: todayMetrics.entregadosHoy },
                       ].map((metric) => (
-                        <article key={metric.label} className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 px-2 py-2">
-                          <p className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">{metric.label}</p>
-                          <p className="mt-1 truncate text-sm font-black text-amber-300 sm:text-base">{metric.value}</p>
+                        <article key={metric.label} className="min-w-0 rounded-lg border border-slate-800 bg-slate-900 px-3 py-3">
+                          <p className="break-words text-xs font-bold uppercase tracking-wide text-slate-300">{metric.label}</p>
+                          <p className="mt-1 break-words text-base font-black text-amber-300 sm:text-lg">{metric.value}</p>
                         </article>
                       ))}
                     </div>
-                    <div className="mt-2 flex min-w-0 items-center gap-2">
-                      <svg role="img" aria-label="Gráfico de ventas de la semana" viewBox="0 0 700 92" preserveAspectRatio="none" className="h-14 min-w-0 flex-1">
+                    <div className="mt-3 min-w-0">
+                      <svg role="img" aria-label="Gráfico de ventas de la semana" viewBox="0 0 700 92" preserveAspectRatio="none" className="h-20 w-full">
                         {[20, 45, 70].map((y) => <line key={y} x1="0" x2="700" y1={y} y2={y} stroke="#2563eb" strokeOpacity="0.4" strokeDasharray="4 7" />)}
                         {weeklySalesPoints.length ? <polyline points={weeklySalesPoints.join(' ')} fill="none" stroke="#d4af37" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /> : null}
                         {weeklySalesPoints.map((point, index) => {
@@ -2511,10 +2647,10 @@ export default function AdminPanel() {
                           return <circle key={todayMetrics.weeklySales[index].date} cx={cx} cy={cy} r="4" fill="#f4d675" stroke="#08111f" strokeWidth="2" />;
                         })}
                       </svg>
-                      <div className="grid min-w-0 flex-1 grid-cols-7 gap-1 text-[9px]">
+                      <div className="grid min-w-0 grid-cols-7 gap-1 text-[10px] sm:text-xs">
                         {todayMetrics.weeklySales.map((entry) => (
-                          <span key={entry.date} className="min-w-0 truncate text-center text-slate-400" title={`${entry.day}: ${formatCurrency(entry.total)}`}>
-                            <span className="block capitalize">{entry.day}</span><b className="block truncate text-slate-200">{entry.total ? formatCurrency(entry.total) : '—'}</b>
+                          <span key={entry.date} className="min-w-0 text-center text-slate-300" title={`${entry.day}: ${formatCurrency(entry.total)}`}>
+                            <span className="block capitalize">{entry.day}</span><b className="block break-words text-slate-100">{entry.total ? formatCurrency(entry.total) : '—'}</b>
                           </span>
                         ))}
                       </div>
@@ -2523,12 +2659,12 @@ export default function AdminPanel() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     {[
-                      { label: 'Todos', value: '' },
-                      { label: 'Pendiente', value: 'pendiente' },
-                      { label: 'En preparación', value: 'en_preparacion' },
-                      { label: 'En camino', value: 'en_camino' },
-                      { label: 'Completado', value: 'completado' },
+                      { label: 'Nuevos', value: 'pendiente' },
+                      { label: 'En Cocina', value: 'en_preparacion' },
+                      { label: 'En Camino', value: 'en_camino' },
+                      { label: 'Completados', value: 'completado' },
                       { label: 'Cancelado', value: 'cancelado' },
+                      { label: 'Todos', value: '' },
                     ].map((filter) => (
                       <button
                         key={filter.value}
@@ -2627,7 +2763,7 @@ export default function AdminPanel() {
                           <div><dt className="inline text-slate-500">Productos: </dt><dd className="inline break-words text-slate-200">{h.items?.map((item) => `${item.cantidad}× ${item.nombre}`).join(', ') || '—'}</dd></div>
                         </dl>
                         <div className="mt-3 flex items-center gap-2">
-                          <span className="mr-auto rounded-full bg-slate-800 px-2 py-1 text-xs text-slate-200">{h.estado}</span>
+                          <span className="mr-auto rounded-full bg-slate-800 px-2 py-1 text-xs text-slate-200">{getOrderStatusLabel(h.estado)}</span>
                           <button type="button" onClick={() => openReprintTicket(h)} aria-label={`Reimprimir pedido ${h.id?.slice(0, 8)}`} title="Reimprimir ticket" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-800 px-3 text-slate-200"><Printer className="h-4 w-4" /></button>
                           <select value={h.estado} aria-label={`Cambiar estado del pedido ${h.id?.slice(0, 8)}`} onChange={(e) => void handleChangeOrderState(h.id, e.target.value as EstadoPedido)} className="min-h-11 min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200">
                             <option value="pendiente">Pendiente</option>
@@ -2689,7 +2825,7 @@ export default function AdminPanel() {
                               <span className="line-clamp-2">{h.items?.map((item) => `${item.cantidad}× ${item.nombre}`).join(', ') || '—'}</span>
                             </td>
                             <td className="px-3 py-2 text-right">{formatCurrency(h.total)}</td>
-                            <td className="px-3 py-2">{h.estado}</td>
+                            <td className="px-3 py-2">{getOrderStatusLabel(h.estado)}</td>
                             <td className="px-3 py-2">
                               <div className="flex flex-wrap items-center gap-2">
                                 <button type="button" data-history-print onClick={() => openReprintTicket(h)} aria-label={`Reimprimir pedido ${h.id?.slice(0, 8)}`} title="Reimprimir ticket" className="inline-flex items-center justify-center rounded-lg bg-slate-800 text-slate-200"><Printer className="h-4 w-4" /></button>
@@ -2718,7 +2854,12 @@ export default function AdminPanel() {
 
                   <div className="mt-4 flex items-center justify-end gap-2">
                     <button onClick={() => void loadHistory(1)} className="min-h-11 rounded-lg border border-slate-700 px-3 py-2 text-sm">Actualizar</button>
-                    <button onClick={() => void handleArchiveOld()} className="min-h-11 rounded-lg bg-rose-600 px-3 py-2 text-sm text-white">🗑️ Limpiar historial antiguo</button>
+                    <details className="relative">
+                      <summary className="flex min-h-11 cursor-pointer list-none items-center rounded-lg border border-rose-500/40 px-3 py-2 text-sm font-semibold text-rose-200">Acciones avanzadas</summary>
+                      <button type="button" onClick={() => void handleArchiveOld()} className="absolute bottom-full right-0 mb-2 min-h-11 w-56 rounded-lg bg-rose-700 px-3 py-2 text-left text-sm font-semibold text-white shadow-xl">
+                        Limpiar historial antiguo…
+                      </button>
+                    </details>
                   </div>
                 </div>
               </div>
@@ -2727,15 +2868,12 @@ export default function AdminPanel() {
 
           {selectedTicketOrder ? (
             <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4">
-              <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-4">
+              <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 p-4">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-semibold text-white">{pendingTicketDispatch ? 'Ticket para el repartidor' : 'Re-imprimir ticket'}</p>
-                  <div className="flex items-center gap-2">
-                    <button onClick={handlePrintTicket} className="min-h-11 rounded-lg bg-cyan-600 px-3 py-2 text-sm text-white">Imprimir ticket</button>
-                    <button onClick={() => { setSelectedTicketOrder(null); setPendingTicketDispatch(null); }} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300"><X className="h-4 w-4" /></button>
-                  </div>
+                  <button type="button" aria-label="Cerrar vista previa" onClick={closeTicketPreview} className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-slate-800 text-slate-300"><X className="h-4 w-4" /></button>
                 </div>
-                <div className="mt-4 bg-white p-3 text-black print-ticket-container">
+                <div className="mt-3 min-h-0 flex-1 overflow-auto bg-white p-3 text-black print-ticket-container">
                   <div className="print-ticket-copy">
                     <div className="print-ticket-copy-label">COPIA LOCAL</div>
                     <TicketComanda order={selectedTicketOrder} config={config} />
@@ -2745,6 +2883,10 @@ export default function AdminPanel() {
                     <div className="print-ticket-copy-label">COPIA CLIENTE</div>
                     <TicketComanda order={selectedTicketOrder} config={config} />
                   </div>
+                </div>
+                <div className="mt-3 flex shrink-0 gap-3 border-t border-slate-700 pt-3">
+                  <button type="button" onClick={closeTicketPreview} className="min-h-12 flex-1 rounded-xl border border-slate-600 px-4 text-sm font-bold text-slate-200">Cancelar</button>
+                  <button type="button" onClick={handlePrintTicket} className="min-h-12 flex-[2] rounded-xl bg-amber-400 px-4 text-base font-extrabold text-slate-950">IMPRIMIR</button>
                 </div>
               </div>
             </div>
@@ -2757,7 +2899,6 @@ export default function AdminPanel() {
             </div>
             <nav className="custom-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
               {[
-                { id: 'inicio', label: 'Panel', icon: Home, target: 'inicio' },
                 { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, target: 'pedidos', section: 'pedidos' },
                 { id: 'productos', label: 'Productos', icon: PackageCheck, target: 'productos', section: 'productos' },
                 { id: 'repartidores', label: 'Repartidores', icon: Truck, target: 'repartidores' },
@@ -2771,7 +2912,7 @@ export default function AdminPanel() {
                   type="button"
                   onClick={() => {
                     if (tab) setLocalDataTab(tab);
-                    navigateAdminSection(target, section, id);
+                        navigateAdminSection(target, section, id);
                   }}
                   aria-current={activeAdminNav === id ? 'page' : undefined}
                   className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition ${activeAdminNav === id ? 'bg-orange-100 text-orange-800' : 'text-slate-700 hover:bg-slate-100'}`}
@@ -2842,10 +2983,10 @@ export default function AdminPanel() {
             </nav>
           </div>
 
-          {(adminView === 'inicio' || adminView === 'pedidos') ? (
+          {adminView === 'pedidos' ? (
             <section id="admin-section-pedidos" data-admin-nav-target className="mt-6 min-w-0 scroll-mt-24">
               <div className="mb-3">
-                <h2 className="text-xl font-bold text-slate-950 sm:text-2xl">{adminView === 'inicio' ? 'Pedidos en Vivo' : 'Gestión de Pedidos'}</h2>
+                <h2 className="text-xl font-bold text-slate-950 sm:text-2xl">Gestión de Pedidos</h2>
                 <p className="mt-1 text-sm text-slate-600">{pendingOrdersCount} pedidos nuevos · {pedidosHoy} pedidos hoy · {formatCurrency(ventasHoy)} recaudado</p>
               </div>
               <KanbanOrders orders={orders} repartidores={repartidores} getTimeElapsed={getTimeElapsed} getAssignedDriverName={getAssignedDriverName} handleAdvanceStatus={handleStatusChange} handleAssignDriver={handleAssignDriver} handleQuickAssign={handleQuickAssign} onPrepareTicket={handlePrepareTicket} assigningDriverOrders={assigningDriverOrders} readyToDispatchOrders={readyToDispatchOrders} onDispatchOrder={(order) => void handleDispatchOrder(order)} formatCurrency={formatCurrency} assignDriverSelection={assignDriverSelection} setAssignDriverSelection={setAssignDriverSelection} activeDrivers={activeRepartidores} deliveredToday={todayMetrics.entregadosHoy} openingHours={{ opening: config.hora_apertura || '19:30', closing: config.hora_cierre || '23:00' }} focusNewOrdersSignal={ordersFocusSignal} focusOrderId={focusOrderId} ordersLoading={ordersLoading} ordersError={ordersLoadError} onViewHistory={() => { setShowOrdersModal(true); void loadHistory(1); }} onRetryOrders={() => { setOrdersLoading(true); void refreshOrders(); }} />
@@ -2880,6 +3021,17 @@ export default function AdminPanel() {
                 icon: Sparkles,
                 content: (
                   <div className="space-y-8">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminView('pedidos');
+                        setActiveAdminNav('pedidos');
+                        setMoreOpen(window.matchMedia('(max-width: 1023px)').matches);
+                      }}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-600 px-4 text-sm font-bold text-slate-200"
+                    >
+                      <ArrowLeft className="h-4 w-4" /> Atrás
+                    </button>
                     <div className="space-y-4">
                       <div className="flex flex-col gap-3 rounded-2xl border border-cyan-900/70 bg-cyan-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
@@ -2905,16 +3057,80 @@ export default function AdminPanel() {
                           </select>
                         </label>
                       </div>
-                      <button type="button" onClick={() => void handleSavePointsConfig()} disabled={savingConfigSection === 'game'} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-70 sm:w-auto">
-                        {savingConfigSection === 'game' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar configuración'}
-                      </button>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfig((previous) => ({ ...previous, ...savedPointsSettingsRef.current }));
+                            setPointsRequiredInput(String(savedPointsSettingsRef.current.puntos_requeridos || 100));
+                          }}
+                          disabled={savingConfigSection === 'game'}
+                          className="min-h-12 rounded-2xl border border-slate-600 px-5 text-sm font-semibold text-slate-200 disabled:opacity-60"
+                        >
+                          Cancelar
+                        </button>
+                        <button type="button" onClick={() => void handleSavePointsConfig()} disabled={savingConfigSection === 'game'} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-amber-400 px-5 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-70">
+                          {savingConfigSection === 'game' ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : 'Guardar'}
+                        </button>
+                      </div>
                     </div>
                     <JuegosPromocionesConfigManager />
                     <div className="border-t border-slate-700 pt-6"><PromotionManager products={products} /></div>
                   </div>
                 ),
               },
-              { key: 'categorias', title: '📚 Estructura de secciones (categorías)', icon: PackageCheck, content: <div className="space-y-3"><div className="flex gap-2"><input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" placeholder="Agregar categoría" /><button onClick={handleCreateCategory} className="min-h-11 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950">Agregar</button></div><div className="space-y-2">{categories.map((category, index) => <div key={category.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 px-3 py-3 text-sm"><div className="flex items-center gap-2"><span>{['🍕','🥟','🍔'][index % 3]}</span><span>{category.nombre}</span></div><div className="flex gap-2"><button onClick={() => { setEditingCategoryId(category.id); setEditingCategoryName(category.nombre); }} className="min-h-11 rounded-full bg-slate-800 px-3 py-1 text-xs">Editar</button><button onClick={() => { void handleDeleteCategory(category.id); }} className="min-h-11 rounded-full bg-rose-500/15 px-3 py-1 text-xs text-rose-300">Eliminar</button></div></div>)}</div>{editingCategoryId ? <div className="flex gap-2"><input value={editingCategoryName} onChange={(e) => setEditingCategoryName(e.target.value)} className="flex-1 rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none" /><button onClick={() => { void handleUpdateCategory(editingCategoryId, editingCategoryName); }} className="min-h-11 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-semibold text-slate-950">Guardar</button></div> : null}</div> },
+              {
+                key: 'categorias',
+                title: '📚 Estructura de secciones (categorías)',
+                icon: PackageCheck,
+                content: (
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <input
+                        value={newCategory}
+                        onChange={(event) => setNewCategory(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            void handleCreateCategory();
+                          }
+                        }}
+                        className="min-h-12 w-full rounded-2xl border border-slate-700 bg-slate-900 px-3 py-3 text-base outline-none"
+                        placeholder="Agregar categoría"
+                        aria-label="Agregar categoría"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleCreateCategory()}
+                        disabled={categorySaving}
+                        className="min-h-12 w-full rounded-2xl bg-amber-400 px-4 py-3 text-base font-bold text-slate-950 disabled:opacity-60"
+                      >
+                        {categorySaving ? 'Guardando...' : '+ Agregar categoría'}
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {categories.map((category, index) => (
+                        <div key={category.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-900/70 px-3 py-3 text-base sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span aria-hidden="true">{['🍕', '🥟', '🍔'][index % 3]}</span>
+                            <span className="break-words font-semibold text-white">{category.nombre}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button type="button" onClick={() => void handleMoveCategory(category, -1)} disabled={index === 0} aria-label={`Subir ${category.nombre}`} className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-white disabled:opacity-40">
+                              <ChevronUp className="h-6 w-6" />
+                            </button>
+                            <button type="button" onClick={() => void handleMoveCategory(category, 1)} disabled={index === categories.length - 1} aria-label={`Bajar ${category.nombre}`} className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-white disabled:opacity-40">
+                              <ChevronDown className="h-6 w-6" />
+                            </button>
+                            <button type="button" onClick={() => { setEditingCategoryId(category.id); setEditingCategoryName(category.nombre); }} className="min-h-12 rounded-full bg-slate-800 px-3 text-sm font-semibold text-white">Editar</button>
+                            <button type="button" onClick={() => { void handleDeleteCategory(category.id); }} className="min-h-12 rounded-full bg-rose-500/15 px-3 text-sm font-semibold text-rose-200">Eliminar</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ),
+              },
             ].filter((section) => section.key === adminView).map((section) => {
               const Icon = section.icon;
               const iconTone = section.key === 'productos'
@@ -2940,6 +3156,53 @@ export default function AdminPanel() {
           {adminView === 'puntos' ? (
             <div className="mt-4 min-w-0 rounded-2xl border border-slate-700 bg-slate-950 p-3 shadow-sm sm:rounded-[24px] sm:p-5">
               <CartComboManager products={products} categories={categories} />
+            </div>
+          ) : null}
+
+          {editingCategoryId ? (
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-4" role="presentation">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="category-editor-title"
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-amber-400/40 bg-slate-900 shadow-2xl"
+          >
+            <div className="min-h-0 overflow-y-auto p-5">
+              <h3 id="category-editor-title" className="text-lg font-bold text-white">Editar categoría</h3>
+              <label htmlFor="category-name" className="mt-4 block text-sm font-semibold text-slate-200">Nombre completo</label>
+              <input
+                id="category-name"
+                ref={editingCategoryInputRef}
+                value={editingCategoryName}
+                onChange={(event) => setEditingCategoryName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void handleUpdateCategory(editingCategoryId, editingCategoryName);
+                  }
+                }}
+                className="mt-2 min-h-12 w-full rounded-xl border border-slate-600 bg-slate-950 px-3 text-base text-white outline-none focus:border-amber-400"
+              />
+            </div>
+            <div className="sticky bottom-0 flex shrink-0 gap-3 border-t border-slate-700 bg-slate-900 p-4">
+              <button
+                type="button"
+                onClick={() => { setEditingCategoryId(null); setEditingCategoryName(''); }}
+                disabled={categorySaving}
+                className="min-h-12 flex-1 rounded-xl border border-slate-600 px-4 text-sm font-bold text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleUpdateCategory(editingCategoryId, editingCategoryName)}
+                disabled={categorySaving}
+                className="min-h-12 flex-1 rounded-xl bg-amber-400 px-4 text-sm font-bold text-slate-950 disabled:opacity-60"
+              >
+                {categorySaving ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
+          </section>
             </div>
           ) : null}
 

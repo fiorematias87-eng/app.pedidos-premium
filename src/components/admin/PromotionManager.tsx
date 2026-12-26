@@ -80,6 +80,20 @@ export default function PromotionManager({ products }: { products: Producto[] })
   const [operationError, setOperationError] = useState<string | null>(null);
   const savingRef = useRef(false);
   const promotionFormRef = useRef<HTMLFormElement | null>(null);
+  const promotionNameRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!draft && !promotionToDelete) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [Boolean(draft), Boolean(promotionToDelete)]);
+
+  useEffect(() => {
+    if (draft) window.requestAnimationFrame(() => promotionNameRef.current?.focus());
+  }, [Boolean(draft)]);
 
   const loadPromotions = async () => {
     setLoading(true);
@@ -189,7 +203,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
       toast.error('No se encontró la promoción original para actualizar.');
       return;
     }
-    if (!draft.productos.length && (isNewPromotion || previousPromotion?.productos?.length)) {
+    if (!draft.productos.length) {
       toast.error('Seleccioná al menos un producto existente del menú.');
       return;
     }
@@ -337,9 +351,6 @@ export default function PromotionManager({ products }: { products: Producto[] })
     });
     setProductSearch('');
     setOperationError(null);
-    window.requestAnimationFrame(() => {
-      promotionFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
   };
 
   const cancelEditing = () => {
@@ -371,9 +382,11 @@ export default function PromotionManager({ products }: { products: Producto[] })
       ) : null}
 
       {draft ? (
-        <form ref={promotionFormRef} onSubmit={(event) => void savePromotion(event)} className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-4 pb-28">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 p-3 sm:p-5" role="presentation">
+        <form ref={promotionFormRef} onSubmit={(event) => void savePromotion(event)} role="dialog" aria-modal="true" aria-labelledby="promotion-form-title" className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl sm:max-h-[calc(100dvh-2.5rem)]">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           <div className="flex items-center justify-between">
-            <h4 className="font-semibold text-white">{draft.id ? 'Editar promoción' : 'Nueva promoción'}</h4>
+            <h4 id="promotion-form-title" className="font-semibold text-white">{draft.id ? `Editar ${draft.nombre}` : 'Nueva promoción'}</h4>
             <button type="button" onClick={cancelEditing} aria-label="Cerrar formulario" className="rounded-full p-2 text-slate-400 hover:bg-slate-800">
               <X className="h-4 w-4" />
             </button>
@@ -381,7 +394,7 @@ export default function PromotionManager({ products }: { products: Producto[] })
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Nombre</span>
-              <input required value={draft.nombre} onChange={(event) => setDraft({ ...draft, nombre: event.target.value })} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
+              <input ref={promotionNameRef} required value={draft.nombre} onChange={(event) => setDraft({ ...draft, nombre: event.target.value })} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-white outline-none focus:border-amber-400" />
             </label>
             <label className="space-y-1.5 text-sm text-slate-300">
               <span className="block">Precio Promocional</span>
@@ -456,22 +469,20 @@ export default function PromotionManager({ products }: { products: Producto[] })
             <input type="checkbox" checked={draft.activa} onChange={(event) => setDraft({ ...draft, activa: event.target.checked })} className="h-4 w-4 accent-emerald-500" />
             Activar promoción
           </label>
-          <div className="fixed inset-x-0 bottom-20 z-[60] border-t border-slate-700 bg-slate-950/95 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-2xl backdrop-blur">
-            <div className="mx-auto flex w-full max-w-6xl gap-3">
-              <button type="button" onClick={cancelEditing} disabled={saving} className="min-h-12 flex-1 rounded-xl border border-slate-600 px-4 text-sm font-bold text-slate-200 disabled:opacity-60">
-                Cancelar
-              </button>
-              <button type="submit" disabled={saving} aria-busy={saving} className="inline-flex min-h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 disabled:cursor-wait disabled:opacity-60">
-                {saving ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : draft.id ? 'Guardar cambios' : 'Guardar promoción'}
-              </button>
-            </div>
+          </div>
+          <div className="flex shrink-0 gap-3 border-t border-slate-700 bg-slate-950 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+            <button type="button" onClick={cancelEditing} disabled={saving} className="min-h-12 flex-1 rounded-xl border border-slate-600 px-4 text-sm font-bold text-slate-200 disabled:opacity-60">Cancelar</button>
+            <button type="submit" disabled={saving} aria-busy={saving} className="inline-flex min-h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-bold text-slate-950 disabled:cursor-wait disabled:opacity-60">
+              {saving ? <><Loader2 className="h-4 w-4 animate-spin" />Guardando...</> : draft.id ? 'Guardar cambios' : 'Guardar promoción'}
+            </button>
           </div>
         </form>
+        </div>
       ) : null}
 
       {loading ? <p className="text-sm text-slate-400">Cargando promociones...</p> : promotions.length ? (
         <div className="space-y-3">
-          {promotions.map((promotion) => (
+          {[...promotions].sort((left, right) => left.nombre.localeCompare(right.nombre, 'es-AR', { numeric: true })).map((promotion) => (
             <article key={promotion.id} className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900/80 p-4">
               <div className="space-y-2">
                 <h4 className="text-xl font-extrabold text-white">{promotion.nombre}</h4>
@@ -492,7 +503,12 @@ export default function PromotionManager({ products }: { products: Producto[] })
                         </li>
                       ))}
                     </ul>
-                  ) : <p className="text-sm text-slate-500">Sin productos vinculados.</p>}
+                  ) : (
+                    <div className="space-y-2">
+                      <p className="text-sm font-semibold text-amber-200">Sin productos vinculados. Asociá productos reales antes de guardar esta promo.</p>
+                      <button type="button" onClick={() => editPromotion(promotion)} className="min-h-11 rounded-lg border border-amber-400/40 px-3 text-sm font-bold text-amber-200">Vincular productos</button>
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2 border-t border-slate-700 pt-3">

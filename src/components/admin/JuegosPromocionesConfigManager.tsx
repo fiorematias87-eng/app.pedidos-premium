@@ -89,7 +89,7 @@ export default function JuegosPromocionesConfigManager() {
           </label>
           <div className="grid gap-2 sm:grid-cols-3">
             {([
-              ['pestana_puntos_activa', 'Mis Puntos'],
+              ['pestana_puntos_activa', 'Pestaña Mis Puntos visible'],
               ['pestana_promos_activa', 'Promos y Combos'],
               ['pestana_invitados_activa', 'Invitá a un amigo'],
             ] as const).map(([field, label]) => (
